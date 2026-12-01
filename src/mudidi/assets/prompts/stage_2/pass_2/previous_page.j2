@@ -3,7 +3,7 @@
 (none)
 {% else %}
 page: {{ stem }}
-Cross-page entry context. {% if truncated %}This is only the END of the previous page: its last lines, ending at the bottom of that page. Earlier lines are omitted.{% else %}This is the whole previous page; its last lines sit directly above the top of the CURRENT page.{% endif %} Use it only to work out which entry, sense and field the lines at the top of the CURRENT page continue, so they get the right MDF markers. It is context only — do not copy any of this text into the output.
+Cross-page entry context. {% if truncated %}This is only the END of the previous page: its last lines, ending at the bottom of that page. Earlier lines are omitted.{% else %}This is the whole previous page; its last lines sit directly above the top of the CURRENT page.{% endif %} Context only, for the page boundary rules: do not copy its text.
 {% if excerpt %}
 <transcript>
 {% if truncated %}

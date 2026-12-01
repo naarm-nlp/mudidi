@@ -1,8 +1,5 @@
 <current_page>
 page: {{ current_stem }}
 "{{ current_stem }}" is this page's file name in the run. It is not the page number printed on the page, which may differ; the transcription above and the page image are this page.
-Emit MDF for every line printed on this page, and only those lines.
-If the top of the page continues a field or entry begun on the previous page, emit that text first as the page boundary rules describe, without a \lx line and without repeating or inventing the parent headword.
-If the last entry runs past the bottom of the page, stop where the page stops; use <next_page> only to choose the right markers for those last lines.
-IMPORTANT: Only emit content that is visibly present in the current page's transcription. Do NOT copy text from <previous_page> or <next_page> (the one exception is finishing a word hyphenated across the page break, as the page boundary rules describe), and do NOT infer, recall, or complete senses or sub-fields from prior knowledge or earlier entries seen in this conversation.
+IMPORTANT: Emit MDF for every line printed on this page and only those lines, as the page boundary rules describe. Do not add anything recalled from prior knowledge or from earlier entries in this conversation.
 </current_page>

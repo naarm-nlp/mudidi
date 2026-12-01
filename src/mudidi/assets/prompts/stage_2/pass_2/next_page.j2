@@ -3,7 +3,7 @@
 (none)
 {% else %}
 page: {{ stem }}
-Cross-page entry context. {% if truncated %}This is only the START of the next page: its first lines, beginning at the top of that page. Later lines are omitted.{% else %}This is the whole next page; its first lines sit directly below the bottom of the CURRENT page.{% endif %} Use it only to work out what the lines at the bottom of the CURRENT page are (which field each belongs to, and whether a field or word continues past the page break), so they get the right MDF markers. It is context only — do not copy its text into the output, except to finish a word hyphenated across the page break.
+Cross-page entry context. {% if truncated %}This is only the START of the next page: its first lines, beginning at the top of that page. Later lines are omitted.{% else %}This is the whole next page; its first lines sit directly below the bottom of the CURRENT page.{% endif %} Context only, for the page boundary rules: do not copy its text, except to finish a word hyphenated across the page break.
 {% if excerpt %}
 <transcript>
 {{ excerpt }}
