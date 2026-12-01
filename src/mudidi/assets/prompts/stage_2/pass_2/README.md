@@ -15,6 +15,10 @@ Neighboring pages are never sent as images.
 | Benchmark | `system_benchmark.txt` | `user_benchmark.j2` |
 | Inference | `system_inference.j2` | `user_inference.j2` |
 
-`page_boundary_rules.txt` is injected into the inference system message.
+`page_boundary_rules.txt` is injected into the inference system message. The
+inference user message's `<current_page>`, `<previous_page>` and `<next_page>`
+blocks and the page-image note are rendered from `current_page.j2`,
+`previous_page.j2`, `next_page.j2` and `page_image_order.j2`; the pipeline
+supplies only the page names and the neighbor transcript excerpts.
 Pass 2 does not receive the SIL MDF manual; the optional bundled manual text
 informs only Pass 1 parsing-guide discovery.

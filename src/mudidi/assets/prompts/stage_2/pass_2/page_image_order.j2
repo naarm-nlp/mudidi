@@ -1,0 +1,4 @@
+The page image in this message is the CURRENT page (file {{ current_stem }}) — emit MDF for this page.
+{%- if has_previous and has_next %} The previous and next pages are provided as transcript excerpts only, not as images.
+{%- elif has_previous or has_next %} The {{ "previous" if has_previous else "next" }} page is provided as a transcript excerpt only, not as an image.
+{%- endif %}

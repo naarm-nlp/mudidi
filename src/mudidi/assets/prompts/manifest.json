@@ -117,5 +117,39 @@
     "description": "Page-local parsing rules for Stage 2 Pass 2 inference, including fields and words cut by a page break.",
     "file": "stage_2/pass_2/page_boundary_rules.txt",
     "variables": []
+  },
+  "stage_2_pass_2_current_page": {
+    "description": "Stage 2 Pass 2 inference <current_page> block: page identity and page-local reminders.",
+    "file": "stage_2/pass_2/current_page.j2",
+    "variables": [
+      {"name": "current_stem", "description": "File stem of the page being processed."}
+    ]
+  },
+  "stage_2_pass_2_page_image_order": {
+    "description": "Stage 2 Pass 2 inference note that the only page image is the current page.",
+    "file": "stage_2/pass_2/page_image_order.j2",
+    "variables": [
+      {"name": "current_stem", "description": "File stem of the page being processed."},
+      {"name": "has_previous", "description": "Whether a previous-page excerpt is supplied."},
+      {"name": "has_next", "description": "Whether a next-page excerpt is supplied."}
+    ]
+  },
+  "stage_2_pass_2_previous_page": {
+    "description": "Stage 2 Pass 2 inference <previous_page> block: the end of the previous page's transcript as context only.",
+    "file": "stage_2/pass_2/previous_page.j2",
+    "variables": [
+      {"name": "stem", "description": "Previous page's file stem, or none when there is no previous page."},
+      {"name": "excerpt", "description": "Last whole lines of the previous page's transcript."},
+      {"name": "truncated", "description": "Whether earlier lines were left out of the excerpt."}
+    ]
+  },
+  "stage_2_pass_2_next_page": {
+    "description": "Stage 2 Pass 2 inference <next_page> block: the start of the next page's transcript as context only.",
+    "file": "stage_2/pass_2/next_page.j2",
+    "variables": [
+      {"name": "stem", "description": "Next page's file stem, or none when there is no next page."},
+      {"name": "excerpt", "description": "First whole lines of the next page's transcript."},
+      {"name": "truncated", "description": "Whether later lines were left out of the excerpt."}
+    ]
   }
 }

@@ -10,7 +10,7 @@ import re
 import json
 import hashlib
 from dataclasses import dataclass
-from typing import Optional
+from typing import Callable, Optional
 
 from mudidi.config.prompt_cache import PromptCacheMode
 from mudidi.config.run_config import PromptMode
@@ -27,11 +27,10 @@ from mudidi.instructions import (
 )
 from mudidi.llm.prompts import page_boundary_rules_prompt
 from mudidi.utils.page_context import (
+    NeighborPage,
     PageContext,
-    format_current_page_block,
-    format_next_page_block,
-    format_previous_page_block,
-    format_page_image_order_note,
+    next_page_excerpt,
+    previous_page_excerpt,
 )
 
 _TRANSCRIPTION_SPLIT_MARKER = "__MUDIDI_TRANSCRIPTION_PLACEHOLDER__"
@@ -70,6 +69,42 @@ def strip_markdown_fences(text: str) -> str:
     return text
 
 
+def _neighbor_page_block(
+    prompt_id: str,
+    page: NeighborPage | None,
+    excerpt: Callable[[str], tuple[str, bool]],
+) -> str:
+    if page is None:
+        return get_prompt_store().format(prompt_id, stem=None, excerpt="", truncated=False)
+    text, truncated = excerpt(page.transcript)
+    return get_prompt_store().format(
+        prompt_id, stem=page.stem, excerpt=text, truncated=truncated
+    )
+
+
+def page_context_blocks(page_context: PageContext) -> dict[str, str]:
+    """Render the inference user message's current- and neighbor-page blocks."""
+    store = get_prompt_store()
+    return {
+        "current_page_context": store.format(
+            "stage_2_pass_2_current_page",
+            current_stem=page_context.current_stem,
+        ),
+        "previous_page_context": _neighbor_page_block(
+            "stage_2_pass_2_previous_page", page_context.previous, previous_page_excerpt
+        ),
+        "next_page_context": _neighbor_page_block(
+            "stage_2_pass_2_next_page", page_context.next, next_page_excerpt
+        ),
+        "page_image_order": store.format(
+            "stage_2_pass_2_page_image_order",
+            current_stem=page_context.current_stem,
+            has_previous=page_context.has_previous,
+            has_next=page_context.has_next,
+        ),
+    }
+
+
 def _neighbor_format_kwargs(
     mode: PromptMode,
     page_context: PageContext | None,
@@ -81,12 +116,7 @@ def _neighbor_format_kwargs(
             "next_page_context": "",
             "page_image_order": "",
         }
-    return {
-        "current_page_context": format_current_page_block(page_context),
-        "previous_page_context": format_previous_page_block(page_context.previous),
-        "next_page_context": format_next_page_block(page_context.next),
-        "page_image_order": format_page_image_order_note(page_context),
-    }
+    return page_context_blocks(page_context)
 
 
 def _render_direct_mdf_user_parts(

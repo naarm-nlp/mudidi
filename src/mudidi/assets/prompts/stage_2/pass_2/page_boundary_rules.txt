@@ -1,5 +1,6 @@
 Page boundary rules (page-local parsing):
 - Parse exactly what is printed on the CURRENT page. Every line of the current-page transcription becomes MDF, and no text from any other page does, except the one hyphenated-word case below.
+- Do NOT invent entries or text spans absent from the current-page transcription, and do not infer, recall, or complete senses or sub-fields from prior knowledge or from entries seen earlier in this conversation.
 - Each page's MDF is appended directly after the previous page's MDF to form one dictionary file in Toolbox standard format. In that format a line with no leading \marker continues the field above it. Write each page so that the joined file is already correct MDF.
 - Top of the CURRENT page, continuing the previous page (see <previous_page>):
   • A field cut by the page break (a gloss, definition or example sentence the previous page left unfinished): output the remaining words FIRST, on a line with NO marker. The previous page's MDF already opened that field; a marker here would split one field into two.

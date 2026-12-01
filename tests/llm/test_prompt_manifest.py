@@ -33,6 +33,10 @@ EXPECTED_PROMPT_FILES = {
     "stage_2_pass_2_user_benchmark": "stage_2/pass_2/user_benchmark.j2",
     "stage_2_pass_2_user_inference": "stage_2/pass_2/user_inference.j2",
     "page_boundary_rules": "stage_2/pass_2/page_boundary_rules.txt",
+    "stage_2_pass_2_current_page": "stage_2/pass_2/current_page.j2",
+    "stage_2_pass_2_page_image_order": "stage_2/pass_2/page_image_order.j2",
+    "stage_2_pass_2_previous_page": "stage_2/pass_2/previous_page.j2",
+    "stage_2_pass_2_next_page": "stage_2/pass_2/next_page.j2",
 }
 
 RETIRED_COMPONENT_PROMPT_IDS = {
