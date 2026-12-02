@@ -46,11 +46,14 @@ appended to that system message as well.
 | Inference | `stage_2/pass_2/system_inference.j2` | `stage_2/pass_2/user_inference.j2` |
 
 Optional values are visible as Jinja conditionals in the user templates.
-User guides are included only when supplied. In inference the user message
-also carries the end of the previous page's and the start of the next page's
-Stage 1 transcripts, as text, so lines on both sides of a page break get the
-right markers; the only page image is the current page. A field cut by the
-page break continues on the next page as a line without a marker. The
+User guides are included only when supplied; in inference they are wrapped in
+a `<user_defined_guidelines>` element. In inference the user message also
+carries the end of the previous page's and the start of the next page's Stage 1
+transcripts, as text, so lines on both sides of a page break get the right
+markers; the only page image is the current page, and it is always the last
+content part. A neighbor with no Stage 1 text is reported as unavailable. A
+field cut by the page break continues on the next page as a line without a
+marker, and running heads, page numbers and footers produce no MDF. The
 current-page, previous-page, next-page and page-image blocks come from
 `stage_2/pass_2/current_page.j2`, `previous_page.j2`, `next_page.j2` and
 `page_image_order.j2`; the cross-page rules themselves live in

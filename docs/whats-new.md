@@ -1,5 +1,40 @@
 # Release notes
 
+## Unreleased
+
+### Page breaks and the combined dictionary
+
+- `--stage all --overwrite` no longer gives Stage 2 Pass 2 the previous run's
+  neighbor-page transcripts: page context is built only for Pass 2, after
+  Stage 1 has written the new transcripts.
+- `dictionary.mdf.txt` and its report cover only the current run's pages; a
+  dashboard edit keeps the scope of the last build.
+- A page file keeps the punctuation on its last line when a next page may
+  continue that field, so an abbreviation such as `Fl.` cut by a page break
+  keeps its period in `dictionary.mdf.txt`.
+- Running heads, letter bands, page numbers and footers in the transcription
+  produce no MDF, and neighbor excerpts say their edge lines may be such lines.
+- A neighbor page whose Stage 1 transcript is missing or blank is reported as
+  unavailable instead of being described as a whole page.
+
+### Prompts
+
+- The Stage 1 inference prompt forbids private-use characters; a glyph with no
+  Unicode character of its own should become a base letter with combining marks
+  or `[?]`. Private-use characters that still appear are logged as a warning
+  with the page name; the text is not changed.
+- Stage 2 Pass 1 mentions introduction pages only when some are attached. This
+  applies to benchmark runs without `--intro` as well.
+- Inference user guides are wrapped in a closed `<user_defined_guidelines>`
+  element.
+- With `prompt_cache: off`, Pass 2 sends its content in the same order as the
+  cached layout: shared instructions and parsing guide, instruction
+  attachments, page text, page image. In benchmark mode this splits the former
+  single text part into two text parts with the same text.
+- A cached Pass 1 guide records the discovery model, sample pages and a prompt
+  hash. When they differ on reuse, MUDIDI logs a warning and keeps the reviewed
+  guide; `--overwrite` regenerates it.
+
 ## 0.3.0 — Page breaks, typography, and dashboard recovery
 
 Released November 2, 2026.

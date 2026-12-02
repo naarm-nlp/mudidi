@@ -13,6 +13,7 @@ import re
 from pathlib import Path
 from typing import Any
 
+from mudidi.utils.mdf_export import strip_final_field_punctuation
 from mudidi.utils.stage2_page_selection import page_sort_key
 
 COMBINED_MDF_FILENAME = "dictionary.mdf.txt"
@@ -37,8 +38,37 @@ def _is_adjacent(previous_stem: str, stem: str) -> bool:
     return page == prev_page + 1 and sub <= 1
 
 
-def write_combined_mdf(stage2_root: Path, output_dir: Path) -> dict[str, Any] | None:
+def reported_page_stems(output_dir: Path) -> set[str] | None:
+    """Pages covered by the last combined build, from its report.
+
+    Returns ``None`` when no readable report exists, so a rebuild falls back
+    to every page under ``stage-2/``.
+    """
+    report_path = output_dir / COMBINED_MDF_REPORT_FILENAME
+    try:
+        report = json.loads(report_path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return None
+    if not isinstance(report, dict):
+        return None
+    stems: set[str] = set()
+    for key in ("pages", "empty_pages", "pages_without_mdf"):
+        values = report.get(key)
+        if not isinstance(values, list):
+            return None
+        stems.update(str(value) for value in values)
+    return stems
+
+def write_combined_mdf(
+    stage2_root: Path,
+    output_dir: Path,
+    *,
+    page_stems: set[str] | None = None,
+) -> dict[str, Any] | None:
     """Write the combined dictionary MDF and its join report under ``output_dir``.
+
+    ``page_stems`` limits both the dictionary and report to the current run.
+    Omit it only when the run's page selection is unavailable.
 
     A page whose file holds no MDF marker at all (for example a model's
     refusal) is left out and listed under ``pages_without_mdf``.
@@ -60,14 +90,16 @@ def write_combined_mdf(stage2_root: Path, output_dir: Path) -> dict[str, Any] | 
         (
             page_dir / f"{page_dir.name}.mdf.txt"
             for page_dir in stage2_root.iterdir()
-            if page_dir.is_dir() and (page_dir / f"{page_dir.name}.mdf.txt").is_file()
+            if page_dir.is_dir()
+            and (page_stems is None or page_dir.name in page_stems)
+            and (page_dir / f"{page_dir.name}.mdf.txt").is_file()
         ),
         key=lambda path: page_sort_key(path.parent.name),
     )
     if not page_files:
         return None
 
-    combined = ""
+    chunks: list[str] = []
     pages: list[str] = []
     empty_pages: list[str] = []
     pages_without_mdf: list[str] = []
@@ -96,11 +128,17 @@ def write_combined_mdf(stage2_root: Path, output_dir: Path) -> dict[str, Any] | 
                     "joined_to_previous_page": attached,
                 }
             )
-        if combined:
-            combined += "\n" if attached else "\n\n"
-        combined += text
+        if chunks:
+            # The previous page kept its final line's punctuation in case this
+            # page continues that field; strip it once the field is known to end.
+            if not (attached and not first_line.startswith("\\")):
+                chunks[-1] = strip_final_field_punctuation(chunks[-1])
+            chunks.append("\n" if attached else "\n\n")
+        chunks.append(text)
         previous_stem = stem
 
+    if chunks:
+        chunks[-1] = strip_final_field_punctuation(chunks[-1])
     report: dict[str, Any] = {
         "output": COMBINED_MDF_FILENAME,
         "pages": pages,
@@ -109,7 +147,9 @@ def write_combined_mdf(stage2_root: Path, output_dir: Path) -> dict[str, Any] | 
         "pages_starting_mid_entry": mid_entry,
     }
     output_dir.mkdir(parents=True, exist_ok=True)
-    (output_dir / COMBINED_MDF_FILENAME).write_text(combined + "\n", encoding="utf-8")
+    (output_dir / COMBINED_MDF_FILENAME).write_text(
+        "".join(chunks) + "\n", encoding="utf-8"
+    )
     (output_dir / COMBINED_MDF_REPORT_FILENAME).write_text(
         json.dumps(report, indent=2, ensure_ascii=False) + "\n", encoding="utf-8"
     )

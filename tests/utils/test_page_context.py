@@ -23,7 +23,6 @@ def test_build_previous_page_for_sparse_page_list(tmp_path: Path) -> None:
     ctx_53 = build_page_context(pages, 0)
     assert ctx_53.current_stem == "page_53"
     assert ctx_53.previous is None
-    assert not ctx_53.has_previous
 
     ctx_54 = build_page_context(pages, 1, transcript_loader=lambda stem: f"text {stem}")
     assert ctx_54.previous is not None
@@ -44,7 +43,7 @@ def test_build_page_context_loads_both_neighbor_transcripts(tmp_path: Path) -> N
 
     assert loaded == ["page_1", "page_3", "page_2"]
     assert middle.next is not None and middle.next.transcript == "text page_3"
-    assert last.next is None and not last.has_next
+    assert last.next is None
 
 
 def test_previous_page_excerpt_keeps_whole_lines_from_the_end() -> None:

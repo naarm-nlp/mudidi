@@ -35,3 +35,19 @@ def test_normalize_treats_unmarked_lines_as_part_of_the_field_above() -> None:
         "\n"
         "\\lx x"  # a continuation that was only punctuation is dropped
     )
+
+
+def test_page_final_punctuation_is_deferred_until_pages_are_joined() -> None:
+    raw = "\\lx plant.\n\\ge a <i>Fl.</i>\n\n"
+
+    assert normalize_mdf_text(raw, preserve_final_field_punctuation=True) == (
+        "\\lx plant\n\\ge a Fl.\n"
+    )
+    # The default used by benchmark mode remains byte-identical.
+    assert normalize_mdf_text(raw) == "\\lx plant\n\\ge a Fl\n"
+
+
+def test_final_unmarked_continuation_keeps_punctuation_when_deferred() -> None:
+    assert normalize_mdf_text(
+        "\\ge a flower\nFl.", preserve_final_field_punctuation=True
+    ) == "\\ge a flower\nFl."

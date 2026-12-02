@@ -453,6 +453,26 @@ def test_page_editor_saves_stage_outputs_to_existing_artifacts(tmp_path: Path) -
     ) == "\\lx corrected\n\\ge revised gloss\n"
 
 
+def test_page_editor_rebuild_keeps_the_last_builds_page_scope(tmp_path: Path) -> None:
+    _app, client, run_id, output = _prepared_app(tmp_path)
+    stale = output / "stage-2/page_99"
+    stale.mkdir(parents=True)
+    (stale / "page_99.mdf.txt").write_text("\\lx stale\n", encoding="utf-8")
+    (output / "dictionary.mdf.report.json").write_text(
+        '{"pages": ["page_1"], "empty_pages": [], "pages_without_mdf": []}',
+        encoding="utf-8",
+    )
+
+    response = client.post(
+        f"/runs/{run_id}/pages/page_1/edit",
+        data={"stage1_text": "corrected", "stage2_text": "\\lx corrected"},
+        follow_redirects=False,
+    )
+
+    assert response.status_code == 303
+    assert (output / "dictionary.mdf.txt").read_text(encoding="utf-8") == "\\lx corrected\n"
+
+
 def test_page_editor_has_natural_slider_navigation_and_no_event_panel(
     tmp_path: Path,
 ) -> None:

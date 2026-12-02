@@ -31,11 +31,14 @@ Stage 2 emits free-form MDF text (Pass 2) after marker discovery (Pass 1).
 """
 
 import copy
+import html
 import json
+import logging
 import os
 import re
 import threading
 import time
+import unicodedata
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Type
 
@@ -89,6 +92,29 @@ from mudidi.llm.prompts import (
 from mudidi.utils.image import image_data_url, mime_type_for_path
 from mudidi.utils.io import read_docx_text
 from mudidi.utils.page_context import PageContext
+
+
+logger = logging.getLogger(__name__)
+
+
+def _private_use_codepoints(text: str) -> list[str]:
+    """Return unique private-use code points, including supplementary planes."""
+    return [
+        f"U+{codepoint:04X}"
+        for codepoint in sorted(
+            {ord(character) for character in text if unicodedata.category(character) == "Co"}
+        )
+    ]
+
+
+def _warn_stage1_private_use(text: str, image_path: str) -> None:
+    codepoints = _private_use_codepoints(text)
+    if codepoints:
+        logger.warning(
+            "Stage 1 page %s contains private-use characters: %s",
+            Path(image_path).stem,
+            ", ".join(codepoints),
+        )
 
 
 DEFAULT_AGENTIC_VERIFIER_MAX_TOKENS = 12000
@@ -714,7 +740,7 @@ class TwoStageLLMExtraction(ExtractionStrategy):
             print("Stage 1: Transcribing page image …")
             stage1_started = time.perf_counter()
             transcribed_text, stage1_raw, stage1_usage, stage1_msgs = (
-                self._stage1_transcribe(ocr_result, image_path, page_context=page_context)
+                self._stage1_transcribe(ocr_result, image_path)
             )
             stage1_usage = _with_elapsed(stage1_usage, stage1_started)
             print(
@@ -731,8 +757,9 @@ class TwoStageLLMExtraction(ExtractionStrategy):
                         ocr_result=ocr_result,
                         artifact_dir=base.parent / "agentic" / "stage1",
                         output_suffix=base.suffix,
-                        page_context=page_context,
                     )
+                if self.stage1_mode == "flat":
+                    _warn_stage1_private_use(transcribed_text, image_path)
                 base.write_text(transcribed_text, encoding="utf-8")
                 stem_base = base.stem.replace("_stage1_flat", "").replace("_stage1", "")
                 raw1_path = base.parent / f"{stem_base}_stage1_raw.json"
@@ -899,7 +926,7 @@ class TwoStageLLMExtraction(ExtractionStrategy):
         )
         if not guide_text:
             return ""
-        source = f' source="{guide_source}"' if guide_source else ""
+        source = f' source="{html.escape(guide_source)}"' if guide_source else ""
         return (
             "\n\n<user_defined_guidelines"
             f"{source}>\n"
@@ -914,7 +941,7 @@ class TwoStageLLMExtraction(ExtractionStrategy):
         guide_text, guide_source = self._stage1_guide_values()
         if not guide_text:
             return ""
-        source = f' source="{guide_source}"' if guide_source else ""
+        source = f' source="{html.escape(guide_source)}"' if guide_source else ""
         return (
             "\n\n<user_defined_guidelines"
             f"{source}>\n"
@@ -928,8 +955,6 @@ class TwoStageLLMExtraction(ExtractionStrategy):
         self,
         ocr_result: OCRPageResult,
         image_path: str,
-        *,
-        page_context: PageContext | None = None,
     ) -> tuple[str, str, dict, list]:
         """
         Call the transcription LLM (Stage 1) with structured output.
@@ -984,7 +1009,6 @@ class TwoStageLLMExtraction(ExtractionStrategy):
                     "role": "system",
                     "content": stage_1_flat_system_prompt(
                         mode=self.prompt_mode,
-                        page_context=page_context,
                         typography=self.stage1_typography,
                     ),
                 },
@@ -1262,7 +1286,6 @@ class TwoStageLLMExtraction(ExtractionStrategy):
         ocr_result: OCRPageResult,
         artifact_dir: Path,
         output_suffix: str,
-        page_context: PageContext | None,
     ) -> tuple[str, Dict[str, Any]]:
         """Evaluate/edit Stage 1 output, failing closed to the initial OCR."""
         started = time.perf_counter()
@@ -1276,7 +1299,6 @@ class TwoStageLLMExtraction(ExtractionStrategy):
                     output,
                     image_path=image_path,
                     ocr_result=ocr_result,
-                    page_context=page_context,
                     attempt=attempt,
                     previous_rounds=rounds,
                 ),
@@ -1292,7 +1314,6 @@ class TwoStageLLMExtraction(ExtractionStrategy):
                     decision=decision,
                     image_path=image_path,
                     ocr_result=ocr_result,
-                    page_context=page_context,
                     attempt=attempt,
                 ),
                 config=self.agentic_loop_config,
@@ -1391,7 +1412,6 @@ class TwoStageLLMExtraction(ExtractionStrategy):
         *,
         image_path: str,
         ocr_result: OCRPageResult,
-        page_context: PageContext | None,
         attempt: int,
         previous_rounds: list[AgenticRound] | None = None,
     ) -> tuple[AgenticVerifierDecision, Dict[str, Any]]:
@@ -1403,7 +1423,6 @@ class TwoStageLLMExtraction(ExtractionStrategy):
                 "text": self._stage1_verifier_user_text(
                     output,
                     ocr_result=ocr_result,
-                    page_context=page_context,
                     attempt=attempt,
                     previous_rounds=previous_rounds,
                 ),
@@ -1506,7 +1525,6 @@ class TwoStageLLMExtraction(ExtractionStrategy):
         decision: AgenticVerifierDecision,
         image_path: str,
         ocr_result: OCRPageResult,
-        page_context: PageContext | None,
         attempt: int,
     ) -> tuple[str, Dict[str, Any]]:
         """Re-transcribe the whole page after the Evaluator requested a full redo."""
@@ -1519,7 +1537,6 @@ class TwoStageLLMExtraction(ExtractionStrategy):
             output,
             decision=decision,
             ocr_result=ocr_result,
-            page_context=page_context,
             attempt=attempt,
         )
         editor_model = self._agentic_rewriter_model_for_stage("stage1")
@@ -1647,11 +1664,9 @@ class TwoStageLLMExtraction(ExtractionStrategy):
         output: str,
         *,
         ocr_result: OCRPageResult,
-        page_context: PageContext | None,
         attempt: int,
         previous_rounds: list[AgenticRound] | None = None,
     ) -> str:
-        del page_context
         ocr_hint = ocr_result.raw_text if ocr_result else ""
         return (
             f"Attempt: {attempt}\n"
@@ -1703,11 +1718,9 @@ class TwoStageLLMExtraction(ExtractionStrategy):
         *,
         decision: AgenticVerifierDecision,
         ocr_result: OCRPageResult,
-        page_context: PageContext | None,
         attempt: int,
     ) -> str:
         ocr_hint = ""
-        del page_context
         del ocr_result
         return (
             f"Full redo attempt: {attempt}\n"

@@ -6,7 +6,8 @@ from pathlib import Path
 
 from mudidi.extraction.llm_two_stage import _sanitize_messages
 from mudidi.llm.client import _extract_usage, _merge_usage_totals, supports_prompt_cache_key
-from mudidi.llm.pass_2 import build_direct_mdf_messages
+from mudidi.llm.pass_2 import build_direct_mdf_prompt
+from mudidi.instructions import InstructionMetadata, PreparedInstructionContext
 from mudidi.schemas.field_cheatsheet import DictionaryMarkerCheatsheet, MarkerLine
 from mudidi.utils.page_context import NeighborPage, PageContext
 from mudidi.utils.image import file_content_part, is_remote_file_reference
@@ -26,14 +27,14 @@ def test_pass2_places_parse_rules_in_cacheable_static_message(tmp_path: Path) ->
     page = tmp_path / "page_1.png"
     page.write_bytes(b"fake-image")
 
-    messages = build_direct_mdf_messages(
+    messages = build_direct_mdf_prompt(
         transcription="this is page-specific OCR text",
         image_path=str(page),
         field_map=_field_map(),
         model="gemini/gemini-3.1-pro-preview",
         prompt_cache="auto",
         mode="benchmark",
-    )
+    ).messages
 
     assert len(messages) == 3
     assert messages[1]["role"] == "user"
@@ -48,27 +49,66 @@ def test_pass2_places_parse_rules_in_cacheable_static_message(tmp_path: Path) ->
     assert dynamic_content[1]["type"] == "image_url"
 
 
-def test_pass2_prompt_cache_off_uses_single_user_turn(tmp_path: Path) -> None:
+def _raster_instruction_context() -> PreparedInstructionContext:
+    return PreparedInstructionContext(
+        text="",
+        metadata=InstructionMetadata(
+            source_path=None,
+            kind="pdf",
+            original_filename="guide.pdf",
+            byte_count=4,
+            sha256="0" * 64,
+            pdf_page_count=1,
+            selected_pages=(1,),
+            selected_path=None,
+            selected_sha256=None,
+        ),
+        pdf_data_url=None,
+        raster_data_urls=("data:image/png;base64,Z3VpZGU=",),
+    )
+
+
+def test_pass2_prompt_cache_off_keeps_the_cached_order_in_one_user_turn(
+    tmp_path: Path,
+) -> None:
     page = tmp_path / "page_1.png"
     page.write_bytes(b"fake-image")
-
-    messages = build_direct_mdf_messages(
+    kwargs = dict(
         transcription="this is page-specific OCR text",
         image_path=str(page),
         field_map=_field_map(),
         model="gemini/gemini-3.1-pro-preview",
-        prompt_cache="off",
         mode="benchmark",
+        instruction_context=_raster_instruction_context(),
     )
 
+    cached = build_direct_mdf_prompt(prompt_cache="auto", **kwargs).messages
+    messages = build_direct_mdf_prompt(prompt_cache="off", **kwargs).messages
+
     assert len(messages) == 2
-    assert messages[0]["role"] == "system"
+    assert messages[0] == cached[0]
     assert messages[1]["role"] == "user"
     user_content = messages[1]["content"]
-    assert "cache_control" not in user_content[0]
-    assert "MDF parsing guide (use these markers exactly)" in user_content[0]["text"]
-    assert "this is page-specific OCR text" in user_content[0]["text"]
-    assert user_content[1]["type"] == "image_url"
+    assert all("cache_control" not in part for part in user_content)
+    cached_parts = [
+        {key: value for key, value in part.items() if key != "cache_control"}
+        for message in cached[1:]
+        for part in message["content"]
+    ]
+    assert user_content == cached_parts
+    texts = [part.get("text", "") for part in user_content]
+    guide_index = next(i for i, t in enumerate(texts) if "MDF parsing guide" in t)
+    attachment_index = next(
+        i
+        for i, part in enumerate(user_content)
+        if part.get("image_url", {}).get("url", "").endswith("Z3VpZGU=")
+    )
+    transcription_index = next(
+        i for i, t in enumerate(texts) if "this is page-specific OCR text" in t
+    )
+    assert guide_index < attachment_index < transcription_index
+    assert user_content[-1]["type"] == "image_url"
+    assert user_content[-1]["image_url"]["url"] != "data:image/png;base64,Z3VpZGU="
 
 
 def test_pass2_benchmark_prompt_does_not_claim_transcript_is_gold(
@@ -78,14 +118,14 @@ def test_pass2_benchmark_prompt_does_not_claim_transcript_is_gold(
     page = tmp_path / "page_1.png"
     page.write_bytes(b"fake-image")
 
-    messages = build_direct_mdf_messages(
+    messages = build_direct_mdf_prompt(
         transcription="predicted Stage 1 text",
         image_path=str(page),
         field_map=_field_map(),
         model="gemini/gemini-3.1-pro-preview",
         prompt_cache="off",
         mode="benchmark",
-    )
+    ).messages
 
     prompt_text = "\n".join(
         str(part.get("text", ""))
@@ -109,12 +149,12 @@ def test_pass2_inference_context_stays_dynamic(tmp_path: Path) -> None:
     for path in (page, previous, following):
         path.write_bytes(b"fake-image")
     page_context = PageContext(
-        previous=NeighborPage("page_1", previous, "previous transcript"),
+        previous=NeighborPage("page_1", "previous transcript"),
         current_stem="page_2",
-        next=NeighborPage("page_3", following, "next transcript"),
+        next=NeighborPage("page_3", "next transcript"),
     )
 
-    messages = build_direct_mdf_messages(
+    messages = build_direct_mdf_prompt(
         transcription="current transcript",
         image_path=str(page),
         field_map=_field_map(),
@@ -122,7 +162,7 @@ def test_pass2_inference_context_stays_dynamic(tmp_path: Path) -> None:
         prompt_cache="auto",
         mode="inference",
         page_context=page_context,
-    )
+    ).messages
 
     static_text = messages[1]["content"][0]["text"]
     dynamic_text = messages[2]["content"][0]["text"]

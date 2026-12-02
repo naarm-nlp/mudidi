@@ -1,14 +1,21 @@
 # Stage 2, Pass 2: MDF extraction
 
-Every extraction request has a system message and a user message, plus the
-current dictionary-page image. Inference parses each page locally: the MDF
-covers exactly the lines printed on that page, and per-page outputs are
-concatenated in page order to form the dictionary. The end of the previous
-page's transcript and the start of the next page's transcript are supplied as
-text inside the user message, only so that lines at either page break get the
-right markers. A field cut by a page break continues on the next page as a
-line without a marker, which Toolbox standard format joins to the field above.
-Neighboring pages are never sent as images.
+Every extraction request has a system message followed by user content in a
+fixed order: the shared instructions and MDF parsing guide, any instruction
+attachments, the page-specific transcription and page-context text, and last
+the current dictionary-page image. With prompt caching on, that content is
+split into two user messages after the attachments so the shared prefix can
+be cached; with `prompt_cache: off` it is one user message in the same order.
+
+Inference parses each page locally: the MDF covers exactly the dictionary lines
+printed on that page (running heads, page numbers and footers produce no MDF),
+and per-page outputs are concatenated in page order to form the dictionary. The
+end of the previous page's transcript and the start of the next page's
+transcript are supplied as text inside the user message, only so that lines at
+either page break get the right markers. A neighbor whose Stage 1 transcript is
+missing or blank is reported as unavailable instead. A field cut by a page break
+continues on the next page as a line without a marker, which Toolbox standard
+format joins to the field above. Neighboring pages are never sent as images.
 
 | Mode | System message | User message |
 | --- | --- | --- |

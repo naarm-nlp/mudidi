@@ -498,7 +498,6 @@ def test_all_extraction_call_paths_receive_subscription_backend(
         "line",
         image_path=str(page),
         ocr_result=ocr,
-        page_context=None,
         attempt=0,
     )
     strategy._edit_stage1_output(
@@ -515,7 +514,6 @@ def test_all_extraction_call_paths_receive_subscription_backend(
         ),
         image_path=str(page),
         ocr_result=ocr,
-        page_context=None,
         attempt=1,
     )
     strategy._verify_stage2_output(

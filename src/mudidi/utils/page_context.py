@@ -23,7 +23,6 @@ class NeighborPage:
     """One adjacent dictionary page used as cross-page entry context."""
 
     stem: str
-    image_path: Path
     transcript: str = ""
 
 
@@ -34,14 +33,6 @@ class PageContext:
     previous: Optional[NeighborPage]
     current_stem: str
     next: Optional[NeighborPage] = None
-
-    @property
-    def has_previous(self) -> bool:
-        return self.previous is not None
-
-    @property
-    def has_next(self) -> bool:
-        return self.next is not None
 
 
 TranscriptLoader = Callable[[str], str]
@@ -83,18 +74,10 @@ def build_page_context(
 
     if pos > 0:
         prev_path = ordered[pos - 1]
-        previous = NeighborPage(
-            stem=prev_path.stem,
-            image_path=prev_path,
-            transcript=loader(prev_path.stem),
-        )
+        previous = NeighborPage(stem=prev_path.stem, transcript=loader(prev_path.stem))
     if pos + 1 < len(ordered):
         next_path = ordered[pos + 1]
-        next_page = NeighborPage(
-            stem=next_path.stem,
-            image_path=next_path,
-            transcript=loader(next_path.stem),
-        )
+        next_page = NeighborPage(stem=next_path.stem, transcript=loader(next_path.stem))
 
     return PageContext(previous=previous, current_stem=stem, next=next_page)
 

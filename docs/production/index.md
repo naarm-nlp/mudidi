@@ -191,6 +191,19 @@ lines are kept as a separate block and `joined_to_previous_page` is `false`.
 Both files are rebuilt at the end of every Stage 2 run and whenever a page's
 MDF is edited in the dashboard.
 
+`dictionary.mdf.txt` covers only the pages of the run that built it: pages left
+in `stage-2/` by an earlier run into the same output directory are not included,
+and rerunning a subset of pages rebuilds it from that subset. A dashboard edit
+rebuilds it from the pages listed in the existing `dictionary.mdf.report.json`
+plus the edited page.
+
+MUDIDI strips sentence-final punctuation (`.`, `!`, `?`) from the end of each
+field. Because the next page may continue a page's last field, a page file that
+has a following page keeps the punctuation on its last line (for example an
+abbreviation such as `Fl.` before the break); `dictionary.mdf.txt` strips it
+wherever that field turns out to end. Gold comparison ignores that kept
+punctuation.
+
 Existing stage-level `run_config.json` manifests retain their resume semantics.
 `resolved_config.json` records the redacted configuration used to start the
 invocation.

@@ -15,7 +15,7 @@ from importlib import resources
 from pathlib import Path, PurePosixPath
 from typing import Dict, Literal, Optional
 
-from jinja2 import StrictUndefined
+from jinja2 import StrictUndefined, Template
 from jinja2.sandbox import SandboxedEnvironment
 from pydantic import BaseModel, Field
 
@@ -202,12 +202,20 @@ class PromptStore:
         self._path = path or _prompts_file_path()
         self._signature: Optional[tuple[tuple[str, int, int], ...]] = None
         self._prompts: Dict[str, PromptDefinition] = {}
+        # prompt id -> (source text, compiled); the text check keeps a compile
+        # that raced a concurrent reload from serving the old template.
+        self._compiled_templates: dict[str, tuple[str, Template]] = {}
+        self._manifest_signature: tuple[int, int] | None = None
+        self._sources: Dict[str, PromptSourceDefinition] = {}
 
     def set_path(self, path: Path) -> None:
         """Point at a different prompts file and force reload."""
         self._path = path
         self._signature = None
         self._prompts = {}
+        self._compiled_templates = {}
+        self._manifest_signature = None
+        self._sources = {}
 
     @property
     def path(self) -> Path:
@@ -220,8 +228,11 @@ class PromptStore:
                 "Create it or pass --prompts-file to mudidi run."
             )
         stat = self._path.stat()
-        text = self._path.read_text(encoding="utf-8")
-        sources = _parse_prompt_sources(text)
+        manifest_signature = (stat.st_mtime_ns, stat.st_size)
+        if manifest_signature != self._manifest_signature:
+            sources = _parse_prompt_sources(self._path.read_text(encoding="utf-8"))
+        else:
+            sources = self._sources
         signature_parts = [(str(self._path), stat.st_mtime_ns, stat.st_size)]
         for source in sources.values():
             if source.file is None:
@@ -235,6 +246,9 @@ class PromptStore:
         if signature == self._signature and self._prompts:
             return
         self._prompts = _materialize_prompt_definitions(sources, self._path.parent)
+        self._compiled_templates.clear()
+        self._sources = sources
+        self._manifest_signature = manifest_signature
         self._signature = signature
         logger.debug("Loaded %d prompts from %s", len(self._prompts), self._path)
 
@@ -270,7 +284,13 @@ class PromptStore:
         if not kwargs:
             return template
         if definition.template_engine == "jinja":
-            return _jinja_environment.from_string(template).render(**kwargs).removesuffix("\n")
+            cached = self._compiled_templates.get(prompt_id)
+            if cached is not None and cached[0] is template:
+                compiled = cached[1]
+            else:
+                compiled = _jinja_environment.from_string(template)
+                self._compiled_templates[prompt_id] = (template, compiled)
+            return compiled.render(**kwargs).removesuffix("\n")
         return template.format(**kwargs)
 
 

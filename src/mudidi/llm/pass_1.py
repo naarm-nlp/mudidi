@@ -7,6 +7,7 @@ experiment as ``outputs/stage-2/<experiment>/mdf_parsing_guide.json``.
 
 from __future__ import annotations
 
+import hashlib
 import json
 import logging
 import re
@@ -129,6 +130,7 @@ def discover_field_cheatsheet(
     guide_text, guide_source = _instruction_prompt_values(instruction_context, guides)
     user_text = get_prompt_store().format(
         "stage_2_pass_1_user_single",
+        has_intro=bool(intro_images),
         transcription=transcription.strip(),
         config_hint=_config_hint(languages_config, dictionary_profile),
         guides=guide_text,
@@ -181,6 +183,7 @@ def discover_field_cheatsheet_multi(
     )
     user_text = get_prompt_store().format(
         "stage_2_pass_1_user_multi",
+        has_intro=bool(intro_images),
         config_hint=_config_hint(languages_config, dictionary_profile),
         sample_pages_block=sample_pages_block,
         guides=guide_text,
@@ -240,13 +243,17 @@ def _parse_rules_cache_identity(
     instruction_context: PreparedInstructionContext | None,
     instruction_scope: str,
     mdf_manual: bool = False,
+    *,
+    model: str | None = None,
+    sample_page_stems: Sequence[str] | None = None,
+    prompt_sha256: str | None = None,
 ) -> dict[str, object]:
     entry = (
         instruction_context.manifest_entry(scope=instruction_scope)
         if instruction_context is not None
         else _empty_instruction_manifest()
     )
-    return {
+    identity = {
         "scope": instruction_scope,
         "instruction": instruction_identity_projection(
             entry,
@@ -254,6 +261,14 @@ def _parse_rules_cache_identity(
         ),
         "mdf_manual": mdf_manual,
     }
+    # Discovery provenance is advisory: reviewed guides remain reusable.
+    if model is not None:
+        identity["model"] = model
+    if sample_page_stems is not None:
+        identity["sample_page_stems"] = sorted(sample_page_stems)
+    if prompt_sha256 is not None:
+        identity["prompt_sha256"] = prompt_sha256
+    return identity
 
 
 
@@ -281,11 +296,17 @@ def _write_parse_rules_cache_metadata(
     instruction_context: PreparedInstructionContext | None,
     instruction_scope: str,
     mdf_manual: bool = False,
+    model: str | None = None,
+    sample_page_stems: Sequence[str] | None = None,
+    prompt_sha256: str | None = None,
 ) -> None:
     metadata_path = _parse_rules_cache_metadata_path(cache_path)
     metadata_path.write_text(
         json.dumps(
-            _parse_rules_cache_identity(instruction_context, instruction_scope, mdf_manual),
+            _parse_rules_cache_identity(
+                instruction_context, instruction_scope, mdf_manual,
+                model=model, sample_page_stems=sample_page_stems, prompt_sha256=prompt_sha256,
+            ),
             ensure_ascii=False,
             indent=2,
         ),
@@ -300,12 +321,16 @@ def _ensure_parse_rules_cache_compatible(
     instruction_scope: str,
     force_refresh: bool,
     mdf_manual: bool = False,
+    model: str | None = None,
+    sample_page_stems: Sequence[str] | None = None,
+    prompt_sha256: str | None = None,
 ) -> None:
     metadata_path = _parse_rules_cache_metadata_path(cache_path)
     if force_refresh or not cache_path.is_file():
         return
     expected = _parse_rules_cache_identity(
-        instruction_context, instruction_scope, mdf_manual
+        instruction_context, instruction_scope, mdf_manual,
+        model=model, sample_page_stems=sample_page_stems, prompt_sha256=prompt_sha256,
     )
     if not metadata_path.is_file():
         if (
@@ -329,10 +354,22 @@ def _ensure_parse_rules_cache_compatible(
         actual,
         instruction_scope,
     )
-    if actual_identity != expected:
+    if actual_identity != _normalized_parse_rules_cache_identity(expected, instruction_scope):
         raise ValueError(
             "Instruction attachment or MDF manual settings changed for cached parse "
             "rules; pass --overwrite before reuse."
+        )
+    changed_fields = [
+        field
+        for field in ("model", "sample_page_stems", "prompt_sha256")
+        if field in actual and field in expected and actual[field] != expected[field]
+    ]
+    if changed_fields:
+        logger.warning(
+            "Cached Pass 1 guide provenance changed (%s) at %s; reusing the existing "
+            "guide. --overwrite regenerates the guide.",
+            ", ".join(changed_fields),
+            cache_path,
         )
 
 
@@ -383,6 +420,17 @@ def load_or_discover_parse_rules(
     backend: SubscriptionBackend | SubscriptionRuntime | None = None,
 ) -> Tuple[DictionaryMarkerCheatsheet, Optional[Dict[str, Any]]]:
     """Load cached parse rules, a user file, or run Pass 1 discovery."""
+    sample_page_stems: list[str] | None = None
+    prompt_sha256: str | None = None
+    if multi_samples is not None and len(multi_samples) > 1:
+        sample_page_stems = sorted(stem for stem, _, _ in multi_samples)
+        user_prompt_id = "stage_2_pass_1_user_multi"
+    elif sample_image is not None:
+        sample_page_stems = [sample_image.stem]
+        user_prompt_id = "stage_2_pass_1_user_single"
+    if sample_page_stems is not None:
+        prompt_text = pass_1_system_prompt(mdf_manual=mdf_manual) + get_prompt_store().get(user_prompt_id)
+        prompt_sha256 = hashlib.sha256(prompt_text.encode("utf-8")).hexdigest()
     read_path = find_parse_rules_path(cache_path.parent)
     _ensure_parse_rules_cache_compatible(
         read_path,
@@ -390,6 +438,9 @@ def load_or_discover_parse_rules(
         instruction_scope=instruction_scope,
         mdf_manual=mdf_manual,
         force_refresh=force_refresh,
+        model=model,
+        sample_page_stems=sample_page_stems,
+        prompt_sha256=prompt_sha256,
     )
     if read_path.is_file() and not force_refresh and parse_rules_file is None:
         logger.info("Loading cached parse rules: %s", read_path)
@@ -466,6 +517,9 @@ def load_or_discover_parse_rules(
         instruction_context=instruction_context,
         instruction_scope=instruction_scope,
         mdf_manual=mdf_manual,
+        model=model,
+        sample_page_stems=sample_page_stems,
+        prompt_sha256=prompt_sha256,
     )
     logger.info("Saved parse rules → %s", cache_path)
     return sheet, usage

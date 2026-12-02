@@ -134,3 +134,46 @@ def test_nothing_is_written_without_page_mdf(tmp_path: Path) -> None:
     assert write_combined_mdf(tmp_path / "stage-2", tmp_path) is None
     assert write_combined_mdf(tmp_path / "missing", tmp_path) is None
     assert not (tmp_path / COMBINED_MDF_FILENAME).exists()
+
+
+def test_current_run_stems_exclude_stale_pages_from_dictionary_and_report(
+    tmp_path: Path,
+) -> None:
+    stage2 = tmp_path / "stage-2"
+    _write_page(stage2, "page_1", "\\lx stale\n")
+    _write_page(stage2, "page_2", "\\lx current\n")
+    _write_page(stage2, "page_3", "\\ge stale continuation\n")
+
+    report = write_combined_mdf(stage2, tmp_path, page_stems={"page_2"})
+
+    assert (tmp_path / COMBINED_MDF_FILENAME).read_text() == "\\lx current\n"
+    assert report is not None
+    assert report["pages"] == ["page_2"]
+    assert report["pages_starting_mid_entry"] == []
+    assert "page_1" not in json.dumps(report)
+    assert "page_3" not in json.dumps(report)
+
+
+def test_join_normalizes_real_field_ends_but_preserves_midfield_abbreviation(
+    tmp_path: Path,
+) -> None:
+    from mudidi.utils.mdf_export import normalize_mdf_text
+
+    stage2 = tmp_path / "stage-2"
+    for stem, raw in [
+        ("page_1", "\\lx plant\n\\ge a Fl."),
+        ("page_2", "with red petals.\n\\gn complete."),
+        ("page_3", "\\lx next\n\\ge final."),
+    ]:
+        _write_page(
+            stage2,
+            stem,
+            normalize_mdf_text(raw, preserve_final_field_punctuation=True),
+        )
+
+    write_combined_mdf(stage2, tmp_path)
+
+    assert (tmp_path / COMBINED_MDF_FILENAME).read_text() == (
+        "\\lx plant\n\\ge a Fl.\nwith red petals\n\\gn complete\n\n"
+        "\\lx next\n\\ge final\n"
+    )

@@ -51,6 +51,7 @@
     "description": "Stage 2 Pass 1 user message for a single sample dictionary page.",
     "file": "stage_2/pass_1/user_single.j2",
     "variables": [
+      {"name": "has_intro", "description": "Whether introduction image/PDF pages are attached."},
       {"name": "config_hint", "description": "Optional language-role and layout context."},
       {"name": "guides", "description": "Optional user-defined guidelines."},
       {"name": "guides_source", "description": "Source filename for the optional guidelines."},
@@ -61,6 +62,7 @@
     "description": "Stage 2 Pass 1 user message for multiple sample dictionary pages.",
     "file": "stage_2/pass_1/user_multi.j2",
     "variables": [
+      {"name": "has_intro", "description": "Whether introduction image/PDF pages are attached."},
       {"name": "config_hint", "description": "Optional language-role and layout context."},
       {"name": "guides", "description": "Optional user-defined guidelines."},
       {"name": "guides_source", "description": "Source filename for the optional guidelines."},
@@ -94,7 +96,7 @@
     "file": "stage_2/pass_2/user_benchmark.j2",
     "variables": [
       {"name": "transcription", "tag": "<transcription>", "description": "Authoritative Stage 1 text."},
-      {"name": "field_block", "description": "Formatted field map from Pass 1."},
+      {"name": "field_block", "description": "Formatted MDF parsing guide from Pass 1."},
       {"name": "guides", "description": "Optional user-defined guidelines."},
       {"name": "guides_source", "description": "Source filename for the optional guidelines."}
     ]
@@ -104,13 +106,13 @@
     "file": "stage_2/pass_2/user_inference.j2",
     "variables": [
       {"name": "transcription", "tag": "<transcription>", "description": "Authoritative Stage 1 text."},
-      {"name": "field_block", "description": "Formatted field map from Pass 1."},
+      {"name": "field_block", "description": "Formatted MDF parsing guide from Pass 1."},
       {"name": "guides", "description": "Optional user-defined guidelines."},
       {"name": "guides_source", "description": "Source filename for the optional guidelines."},
-      {"name": "current_page_context", "tag": "<current_page>", "description": "Current page identity."},
-      {"name": "previous_page_context", "tag": "<previous_page>", "description": "Optional excerpt from the end of the previous page's transcript."},
-      {"name": "next_page_context", "tag": "<next_page>", "description": "Optional excerpt from the start of the next page's transcript."},
-      {"name": "page_image_order", "description": "Note that the only page image is the current page; neighbor pages are transcript excerpts only."}
+      {"name": "current_page_context", "tag": "<current_page>", "description": "Current page identity and page-local reminder."},
+      {"name": "previous_page_context", "tag": "<previous_page>", "description": "Excerpt from the end of the previous page's transcript, or a note that it is absent or unavailable."},
+      {"name": "next_page_context", "tag": "<next_page>", "description": "Excerpt from the start of the next page's transcript, or a note that it is absent or unavailable."},
+      {"name": "page_image_order", "description": "Note that the only page image is the current page; neighbor pages with transcripts are excerpts only."}
     ]
   },
   "page_boundary_rules": {

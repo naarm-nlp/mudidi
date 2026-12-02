@@ -1,16 +1,17 @@
 <next_page>
 {% if stem is none %}
 (none)
+{% elif not excerpt %}
+page: {{ stem }}
+No transcript is available for this page, so there is no next-page context. Stop where the CURRENT page stops and choose markers for its last lines from the current page alone.
 {% else %}
 page: {{ stem }}
-Cross-page entry context. {% if truncated %}This is only the START of the next page: its first lines, beginning at the top of that page. Later lines are omitted.{% else %}This is the whole next page; its first lines sit directly below the bottom of the CURRENT page.{% endif %} Context only, for the page boundary rules: do not copy its text, except to finish a word hyphenated across the page break.
-{% if excerpt %}
+Cross-page entry context. {% if truncated %}This is only the START of the next page: its first lines, beginning at the top of that page. Later lines are omitted.{% else %}This is the whole next page; its first lines sit directly below the bottom of the CURRENT page.{% endif %} Its first lines may be a running head, letter band or page number, which belong to no entry. Context only, for the page boundary rules: do not copy its text, except to finish a word hyphenated across the page break.
 <transcript>
 {{ excerpt }}
 {% if truncated %}
 [... later lines of {{ stem }} omitted ...]
 {% endif %}
 </transcript>
-{% endif %}
 {% endif %}
 </next_page>

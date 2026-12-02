@@ -1,5 +1,5 @@
 Page boundary rules (page-local parsing):
-- Parse exactly what is printed on the CURRENT page. Every line of the current-page transcription becomes MDF, and no text from any other page does, except the one hyphenated-word case below.
+- Parse exactly what is printed on the CURRENT page. Every dictionary line of the current-page transcription (entries and their continuations) becomes MDF. Running heads, letter bands, page numbers and footers are not dictionary lines: they produce no MDF and are not part of any entry. No text from any other page becomes MDF, except the one hyphenated-word case below. In the rules below, the top and bottom of a page mean its first and last dictionary lines.
 - Do NOT invent entries or text spans absent from the current-page transcription, and do not infer, recall, or complete senses or sub-fields from prior knowledge or from entries seen earlier in this conversation.
 - Each page's MDF is appended directly after the previous page's MDF to form one dictionary file in Toolbox standard format. In that format a line with no leading \marker continues the field above it. Write each page so that the joined file is already correct MDF.
 - Top of the CURRENT page, continuing the previous page (see <previous_page>):
@@ -12,7 +12,7 @@ Page boundary rules (page-local parsing):
   • Emit only the part printed on this page. Stop where the page stops, even mid-entry or mid-sentence; do not complete the entry. The next page's output continues it without repeating any marker.
   • Because the next page will not restate the marker, choose the markers for these last lines here, using <next_page> to see how the text continues: a fragment that turns out to be the start of an example, cross-reference, subentry, variant, or a gloss in a particular language gets that marker on this page.
 - Word hyphenated across the page break:
-  • If the last word on this page is broken by a hyphen and completed at the very top of <next_page> (for example "Ge-" then "bäude"), write the whole word here ("Gebäude"). This is the only text ever taken from <next_page>.
-  • If the first word on this page is the remainder of a word hyphenated at the very end of <previous_page>, leave that remainder out: the previous page already wrote the whole word.
+  • If the last word on this page is broken by a hyphen and completed by the first dictionary line of <next_page> (for example "Ge-" then "bäude"), write the whole word here ("Gebäude"). This is the only text ever taken from <next_page>.
+  • If the first word on this page is the remainder of a word hyphenated at the end of the last dictionary line of <previous_page>, leave that remainder out: the previous page already wrote the whole word.
   • A hyphen that belongs to the word itself (a compound such as "Nord-Süd") is not a break: keep it as printed and do not join or omit anything.
 - <previous_page> and <next_page> are transcript excerpts for working out entry, sense and field boundaries. Never copy their text into the output, apart from finishing a hyphenated word as described above.

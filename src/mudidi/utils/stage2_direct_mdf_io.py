@@ -8,6 +8,7 @@ from pathlib import Path
 from typing import Any, Dict, Optional
 
 from mudidi.utils.mdf_compare import MdfCompareReport, compare_mdf_to_gold
+from mudidi.utils.mdf_export import strip_final_field_punctuation
 
 logger = logging.getLogger(__name__)
 
@@ -35,7 +36,11 @@ def save_direct_mdf_outputs(
 
     result: Dict[str, Any] = {"mdf": str(mdf_path)}
     if gold_path and gold_path.is_file():
-        report = compare_mdf_to_gold(mdf_text, gold_path.read_text(encoding="utf-8"))
+        # Inference pages may keep their final line's punctuation for the
+        # page join; gold pages are normalized as standalone pages.
+        report = compare_mdf_to_gold(
+            strip_final_field_punctuation(mdf_text), gold_path.read_text(encoding="utf-8")
+        )
         compare_path = output_base.with_name(output_base.stem + "_gold_compare.json")
         compare_path.write_text(
             json.dumps(

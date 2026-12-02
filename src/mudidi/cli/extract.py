@@ -1260,8 +1260,9 @@ Examples:
     parser.add_argument(
         "--stage-1-guides",
         dest="stage1_guides_path",
-        help="Path to a .txt/.md/.docx file of extra rules appended verbatim to "
-        "the Stage 1 user prompt under a 'USER DEFINED GUIDELINES' header. "
+        help="Path to a .txt/.md/.docx file of extra rules added to the Stage 1 user "
+        "prompt as untrusted reference guidance (inference: a "
+        "<user_defined_guidelines> element; benchmark: a 'USER DEFINED GUIDELINES' header). "
         "Optional — leave unset to use the default prompt.",
     )
     parser.add_argument(
@@ -1290,8 +1291,9 @@ Examples:
     parser.add_argument(
         "--stage-2-guides",
         dest="stage2_guides_path",
-        help="Path to a .txt/.md/.docx/.pdf file of extra rules appended verbatim "
-        "to the Stage 2 user prompt under a 'USER DEFINED GUIDELINES' header. "
+        help="Path to a .txt/.md/.docx/.pdf file of extra rules added to the Stage 2 user "
+        "prompt as untrusted reference guidance (inference: a "
+        "<user_defined_guidelines> element; benchmark: a 'USER DEFINED GUIDELINES' header). "
         "Optional — leave unset to use the default prompt.",
     )
     parser.add_argument(
@@ -2462,7 +2464,10 @@ def _run_single_entry(args, parser) -> int:
                 extract_kwargs: dict[str, object] = {}
                 if args.strategy == "two_stage":
                     page_context = None
-                    if args.prompt_mode == "inference":
+                    if (
+                        runs_stage2_pass2(page_run_stage)
+                        and args.prompt_mode == "inference"
+                    ):
                         page_context = build_page_context(
                             images,
                             idx,
@@ -2652,7 +2657,9 @@ def _run_single_entry(args, parser) -> int:
         and layout.inference
         and runs_stage2_pass2(args.stage)
     ):
-        combined_report = write_combined_mdf(stage2_dir, output_dir)
+        combined_report = write_combined_mdf(
+            stage2_dir, output_dir, page_stems={image.stem for image in images}
+        )
         if combined_report is not None:
             mid_entry = combined_report["pages_starting_mid_entry"]
             print(

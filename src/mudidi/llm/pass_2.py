@@ -45,10 +45,7 @@ class DirectMdfPrompt:
     static_text: str
 
 
-def direct_mdf_system_prompt(
-    mode: PromptMode = "benchmark",
-    page_context: PageContext | None = None,
-) -> str:
+def direct_mdf_system_prompt(mode: PromptMode = "benchmark") -> str:
     """Pass 2 direct MDF system prompt."""
     store = get_prompt_store()
     prompt_id = prompt_id_for_mode("stage_2_pass_2_system", mode)
@@ -69,38 +66,44 @@ def strip_markdown_fences(text: str) -> str:
     return text
 
 
-def _neighbor_page_block(
-    prompt_id: str,
+def _neighbor_excerpt(
     page: NeighborPage | None,
     excerpt: Callable[[str], tuple[str, bool]],
-) -> str:
+) -> tuple[str, bool]:
+    """Excerpt of a neighbor transcript; empty when the page or its text is missing."""
     if page is None:
-        return get_prompt_store().format(prompt_id, stem=None, excerpt="", truncated=False)
-    text, truncated = excerpt(page.transcript)
-    return get_prompt_store().format(
-        prompt_id, stem=page.stem, excerpt=text, truncated=truncated
-    )
+        return "", False
+    return excerpt(page.transcript)
 
 
 def page_context_blocks(page_context: PageContext) -> dict[str, str]:
     """Render the inference user message's current- and neighbor-page blocks."""
     store = get_prompt_store()
+    previous, following = page_context.previous, page_context.next
+    previous_text, previous_truncated = _neighbor_excerpt(previous, previous_page_excerpt)
+    next_text, next_truncated = _neighbor_excerpt(following, next_page_excerpt)
     return {
         "current_page_context": store.format(
             "stage_2_pass_2_current_page",
             current_stem=page_context.current_stem,
         ),
-        "previous_page_context": _neighbor_page_block(
-            "stage_2_pass_2_previous_page", page_context.previous, previous_page_excerpt
+        "previous_page_context": store.format(
+            "stage_2_pass_2_previous_page",
+            stem=previous.stem if previous is not None else None,
+            excerpt=previous_text,
+            truncated=previous_truncated,
         ),
-        "next_page_context": _neighbor_page_block(
-            "stage_2_pass_2_next_page", page_context.next, next_page_excerpt
+        "next_page_context": store.format(
+            "stage_2_pass_2_next_page",
+            stem=following.stem if following is not None else None,
+            excerpt=next_text,
+            truncated=next_truncated,
         ),
         "page_image_order": store.format(
             "stage_2_pass_2_page_image_order",
             current_stem=page_context.current_stem,
-            has_previous=page_context.has_previous,
-            has_next=page_context.has_next,
+            has_previous=bool(previous_text),
+            has_next=bool(next_text),
         ),
     }
 
@@ -198,7 +201,7 @@ def _stage2_prompt_cache_key(
     return f"{prefix}-{digest}"
 
 
-def _build_direct_mdf_prompt(
+def build_direct_mdf_prompt(
     *,
     transcription: str,
     image_path: str,
@@ -232,25 +235,19 @@ def _build_direct_mdf_prompt(
         else []
     )
     mime = mime_type_for_path(image_path)
-    # The previous page reaches the model as a transcript excerpt only; the
-    # current page is the single page image.
-    dynamic_content: list[dict] = [{"type": "text", "text": dynamic_text}]
-    dynamic_content.append(
-        {
-            "type": "image_url",
-            "image_url": {"url": image_data_url(image_path, mime)},
-        }
-    )
-    system_message = {
-        "role": "system",
-        "content": direct_mdf_system_prompt(mode=mode, page_context=page_context),
-    }
+    # Neighbor pages reach the model as transcript excerpts only; the current
+    # page is the single page image, always the last content part.
+    dynamic_content: list[dict] = [
+        {"type": "text", "text": dynamic_text},
+        {"type": "image_url", "image_url": {"url": image_data_url(image_path, mime)}},
+    ]
+    system_message = {"role": "system", "content": direct_mdf_system_prompt(mode=mode)}
     if prompt_cache == "off":
-        merged_text = "\n".join(part for part in (static_text, dynamic_text) if part)
+        # Same order as the cached layout, in a single user turn.
         user_content = [
-            {"type": "text", "text": merged_text},
+            {"type": "text", "text": static_text},
             *instruction_parts,
-            *dynamic_content[1:],
+            *dynamic_content,
         ]
         messages = [system_message, {"role": "user", "content": user_content}]
     else:
@@ -266,32 +263,6 @@ def _build_direct_mdf_prompt(
     return DirectMdfPrompt(messages=messages, static_text=static_text)
 
 
-def build_direct_mdf_messages(
-    *,
-    transcription: str,
-    image_path: str,
-    field_map: FieldMapPrompt,
-    model: str,
-    guides: str = "",
-    mode: PromptMode = "benchmark",
-    page_context: PageContext | None = None,
-    prompt_cache: PromptCacheMode = "auto",
-    instruction_context: PreparedInstructionContext | None = None,
-    instruction_scope: str = "both",
-) -> list[dict]:
-    """Build LLM messages for Pass 2 direct MDF extraction."""
-    return _build_direct_mdf_prompt(
-        transcription=transcription,
-        image_path=image_path,
-        field_map=field_map,
-        model=model,
-        guides=guides,
-        mode=mode,
-        page_context=page_context,
-        prompt_cache=prompt_cache,
-        instruction_context=instruction_context,
-        instruction_scope=instruction_scope,
-    ).messages
 def extract_direct_mdf(
     *,
     transcription: str,
@@ -314,7 +285,7 @@ def extract_direct_mdf(
     Returns:
         (mdf_text, raw_response, usage_dict, sanitized_messages)
     """
-    prompt = _build_direct_mdf_prompt(
+    prompt = build_direct_mdf_prompt(
         transcription=transcription,
         image_path=image_path,
         field_map=field_map,
@@ -345,5 +316,12 @@ def extract_direct_mdf(
     if backend is not None:
         completion_kwargs["backend"] = backend
     raw, usage = llm.complete_with_usage(**completion_kwargs)
-    mdf_text = normalize_mdf_text(strip_markdown_fences(raw))
+    # Keep the page's final punctuation only when a next page may continue
+    # that field; the combined dictionary strips it where the field ends.
+    may_continue = (
+        mode == "inference" and page_context is not None and page_context.next is not None
+    )
+    mdf_text = normalize_mdf_text(
+        strip_markdown_fences(raw), preserve_final_field_punctuation=may_continue
+    )
     return mdf_text, raw, usage, messages

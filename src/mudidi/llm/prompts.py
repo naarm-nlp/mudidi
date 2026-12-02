@@ -1,5 +1,5 @@
 """
-Stage 1 prompt builders.
+Stage 1 and Stage 2 prompt builders.
 
 Templates live under ``mudidi/assets/prompts``. Complete messages are rendered from
 their template files so their optional sections remain visible beside their text.
@@ -15,7 +15,6 @@ if TYPE_CHECKING:
 from mudidi.config.run_config import PromptMode
 from mudidi.llm.prompt_mode import prompt_id_for_mode
 from mudidi.llm.prompt_store import get_prompt_store
-from mudidi.utils.page_context import PageContext
 
 
 def page_boundary_rules_prompt() -> str:
@@ -37,12 +36,10 @@ def stage_1_system_prompt(
 
 def stage_1_flat_system_prompt(
     mode: PromptMode = "benchmark",
-    page_context: PageContext | None = None,
     *,
     typography: bool = False,
 ) -> str:
     """Stage 1 flat-mode system prompt."""
-    del page_context
     prompt_id = prompt_id_for_mode("stage_1_system", mode)
     return get_prompt_store().format(
         prompt_id,

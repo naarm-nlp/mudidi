@@ -1,16 +1,17 @@
 <previous_page>
 {% if stem is none %}
 (none)
+{% elif not excerpt %}
+page: {{ stem }}
+No transcript is available for this page, so there is no previous-page context. Decide from the CURRENT page alone whether its first lines continue an entry.
 {% else %}
 page: {{ stem }}
-Cross-page entry context. {% if truncated %}This is only the END of the previous page: its last lines, ending at the bottom of that page. Earlier lines are omitted.{% else %}This is the whole previous page; its last lines sit directly above the top of the CURRENT page.{% endif %} Context only, for the page boundary rules: do not copy its text.
-{% if excerpt %}
+Cross-page entry context. {% if truncated %}This is only the END of the previous page: its last lines, ending at the bottom of that page. Earlier lines are omitted.{% else %}This is the whole previous page; its last lines sit directly above the top of the CURRENT page.{% endif %} Its last lines may be a page number or footer, which belong to no entry. Context only, for the page boundary rules: do not copy its text.
 <transcript>
 {% if truncated %}
 [... earlier lines of {{ stem }} omitted ...]
 {% endif %}
 {{ excerpt }}
 </transcript>
-{% endif %}
 {% endif %}
 </previous_page>
