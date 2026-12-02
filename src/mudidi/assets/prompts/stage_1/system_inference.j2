@@ -16,6 +16,9 @@ only for ambiguous character shapes; always prioritise the page image.
 
 Rules for every line in header, lines, and footer:
 - Preserve ALL diacritics, stress marks, and special phonetic symbols exactly.
+- Output only standard Unicode characters; never emit private-use code points
+  (U+E000–U+F8FF). For a glyph with no standard Unicode equivalent, use the closest
+  standard character.
 - Do NOT interpret, summarise, merge lines, or fix typos.
 - Do NOT skip lines, including continuations and cross-references.
 - Hyphenated wraps: when a word breaks across two printed lines with a trailing hyphen,

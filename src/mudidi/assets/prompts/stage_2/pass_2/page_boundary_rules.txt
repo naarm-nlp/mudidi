@@ -16,4 +16,3 @@ Page boundary rules (page-local parsing):
   • If the first word on this page is the remainder of a word hyphenated at the very end of <previous_page>, leave that remainder out: the previous page already wrote the whole word.
   • A hyphen that belongs to the word itself (a compound such as "Nord-Süd") is not a break: keep it as printed and do not join or omit anything.
 - <previous_page> and <next_page> are transcript excerpts for working out entry, sense and field boundaries. Never copy their text into the output, apart from finishing a hyphenated word as described above.
-- The only page image is the CURRENT page.

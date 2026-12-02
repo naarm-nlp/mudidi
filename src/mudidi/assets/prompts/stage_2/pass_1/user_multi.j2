@@ -31,7 +31,10 @@ Return JSON with this shape:
 Include markers that appear on ANY sample page or are defined in the intro.
 Omit markers not used. Keep descriptions short (one line each). Rules should cover
 entry structure and gloss-line conventions across all samples. When samples show
-different layouts, add section-specific rules rather than forcing one template.
+different layouts, add section-specific rules rather than forcing one template. Rules
+must hold for every dictionary page: describe running heads, letter bands, and page
+numbers by their role (e.g. "Ignore the running letter heading and page number"),
+never by the values printed on a sample page.
 Return JSON only — no markdown fences.
 
 {{ sample_pages_block }}
