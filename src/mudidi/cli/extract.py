@@ -19,6 +19,7 @@ from typing import Any, Dict, List, Optional
 
 from mudidi.llm.reasoning import REASONING_CHOICES
 from mudidi.ocr.mathpix import MathpixBackend
+from mudidi.ocr.vlm.page_inputs import INTRO_PAGE_STEMS
 from mudidi.ocr.vlm.prompts import find_ocr_hint_file
 from mudidi.schemas.ocr_result import OCRPageResult
 from mudidi.extraction.llm_two_stage import TwoStageLLMExtraction
@@ -347,6 +348,8 @@ def _materialize_page_inputs(
     for f in sorted(input_dir.iterdir()):
         if f.name.startswith((".", "~")):
             continue
+        if f.stem.lower() in INTRO_PAGE_STEMS:
+            continue
         suffix = f.suffix.lower()
         if suffix in _IMAGE_EXTS:
             collected.append(f)
@@ -596,10 +599,11 @@ def _per_page_inputs_stage2(
     source: str = "gold",
     experiment_name: str = "default",
     stage1_output_subdir: str = "stage-1",
+    entry_dir: Optional[Path] = None,
 ) -> List[Dict[str, Any]]:
     """Collect per-page stage-1 transcript paths that stage 2 consumes."""
     rows: List[Dict[str, Any]] = []
-    gold_root = stage1_gold_dir(output_dir)
+    gold_root = stage1_gold_dir(output_dir, entry_dir=entry_dir)
     for image_file in images:
         stem = image_file.stem
         gold_page_dir = gold_root / stem
@@ -610,6 +614,7 @@ def _per_page_inputs_stage2(
             source=source,  # type: ignore[arg-type]
             experiment_name=experiment_name,
             stage1_output_subdir=stage1_output_subdir,
+            entry_dir=entry_dir,
         )
         row: Dict[str, Any] = {
             "stem": stem,
@@ -738,9 +743,13 @@ def _build_stage2_manifest(
     output_dir: Path,
     intro_image_paths: List[str],
     dictionary_languages: Optional[Dict[str, Any]] = None,
+    entry_dir: Optional[Path] = None,
 ) -> Dict[str, Any]:
     """Assemble the stage-2 manifest dict (no I/O)."""
-    gold_dir = stage1_gold_dir(output_dir)
+    resolved_entry_dir = entry_dir or (
+        Path(args.entry_dir) if getattr(args, "entry_dir", None) else None
+    )
+    gold_dir = stage1_gold_dir(output_dir, entry_dir=resolved_entry_dir)
     manifest = {
         "stage": "2",
         "experiment_name": args.stage2_experiment_name,
@@ -812,6 +821,7 @@ def _build_stage2_manifest(
             source=getattr(args, "stage1_source", "gold"),
             experiment_name=args.experiment_name,
             stage1_output_subdir=getattr(args, "stage1_output_subdir", "stage-1"),
+            entry_dir=resolved_entry_dir,
         ),
     }
     if dictionary_languages is not None:
@@ -970,6 +980,7 @@ def _load_parse_rules_samples(
     output_dir: Path,
     *,
     layout,
+    entry_dir: Optional[Path] = None,
 ) -> List[tuple[str, str, str]]:
     """Load Stage 1 transcripts completed before Pass 1 discovery."""
     stems = normalize_parse_rules_page_stems(getattr(args, "parse_rules_pages", None))
@@ -986,6 +997,7 @@ def _load_parse_rules_samples(
             experiment_name=args.experiment_name,
             stage1_output_subdir=args.stage1_output_subdir,
             inference_layout=layout.inference,
+            entry_dir=entry_dir,
         )
         if transcript_path is None or not transcript_path.is_file():
             raise FileNotFoundError(
@@ -2098,6 +2110,12 @@ def _run_single_entry(args, parser) -> int:
         print(f"No images or PDFs found for {input_path}")
         return 1
 
+    entry_path = _entry_dir_for_run(
+        args, output_dir, input_dir if input_path.is_dir() else input_path.parent
+    )
+    if entry_path:
+        args.entry_dir = str(entry_path)
+
     if getattr(args, "one_page_per_entry", False):
         images = select_one_stage2_page(
             images,
@@ -2105,6 +2123,7 @@ def _run_single_entry(args, parser) -> int:
             getattr(args, "stage1_input", "auto"),
             stage1_source=getattr(args, "stage1_source", "gold"),
             experiment_name=args.experiment_name,
+            entry_dir=entry_path,
         )
         if not images:
             print("One-page mode: no snippet page selected")
@@ -2154,11 +2173,6 @@ def _run_single_entry(args, parser) -> int:
 
     dictionary_languages = None
     dictionary_profile = getattr(args, "dictionary_profile", None)
-    entry_path = _entry_dir_for_run(
-        args, output_dir, input_dir if input_path.is_dir() else input_path.parent
-    )
-    if entry_path:
-        args.entry_dir = str(entry_path)
     if args.strategy == "two_stage":
         is_benchmark = bool(getattr(args, "benchmark", False) or args.samples_dir)
         if dictionary_profile is None:
@@ -2224,6 +2238,7 @@ def _run_single_entry(args, parser) -> int:
             images,
             output_dir,
             layout=layout,
+            entry_dir=entry_path,
         )
         strategy.parse_rules_samples = parse_rules_samples
         sample_label = ", ".join(stem for stem, _, _ in parse_rules_samples)
@@ -2277,6 +2292,7 @@ def _run_single_entry(args, parser) -> int:
             experiment_name=args.experiment_name,
             stage1_output_subdir=args.stage1_output_subdir,
             inference_layout=layout.inference,
+            entry_dir=entry_path,
         )
         if transcript_path is not None and transcript_path.is_file():
             text = read_stage1_transcript_text(transcript_path)
@@ -2312,7 +2328,7 @@ def _run_single_entry(args, parser) -> int:
                 source = getattr(args, "stage1_source", "gold")
                 if source == "gold":
                     print(
-                        f"Stage-1 gold input: {stage1_gold_dir(output_dir)} "
+                        f"Stage-1 gold input: {stage1_gold_dir(output_dir, entry_dir=entry_path)} "
                         f"(preference={args.stage1_input}: *_stage1_GOLD.tsv / "
                         f"*_stage1_GOLD_flat.txt)"
                     )
@@ -2376,7 +2392,7 @@ def _run_single_entry(args, parser) -> int:
             stage2_page_dir = stage2_dir / stem
             stage1_tsv = stage1_tsv_path(stage1_page_dir, stem)
             stage1_flat = stage1_flat_path(stage1_page_dir, stem)
-            stage1_gold_page_dir = stage1_gold_dir(output_dir) / stem
+            stage1_gold_page_dir = stage1_gold_dir(output_dir, entry_dir=entry_path) / stem
             stage1_gold_tsv = stage1_gold_tsv_path(stage1_gold_page_dir, stem)
             stage1_gold_flat = stage1_gold_flat_path(stage1_gold_page_dir, stem)
             stage1_transcript: Optional[Path] = None
@@ -2389,6 +2405,7 @@ def _run_single_entry(args, parser) -> int:
                     experiment_name=args.experiment_name,
                     stage1_output_subdir=args.stage1_output_subdir,
                     inference_layout=layout.inference,
+                    entry_dir=entry_path,
                 )
             if page_run_stage == "1" or runs_stage1(page_run_stage):
                 stage1_done = (

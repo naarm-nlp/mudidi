@@ -11,6 +11,7 @@ logger = logging.getLogger(__name__)
 IMAGE_SUFFIXES = {".png", ".jpg", ".jpeg", ".webp", ".tif", ".tiff", ".bmp"}
 PDF_SUFFIX = ".pdf"
 SNIPPET_SUFFIXES = IMAGE_SUFFIXES | {PDF_SUFFIX}
+INTRO_PAGE_STEMS = frozenset({"intro", "introduction", "preface"})
 
 
 def list_snippet_pages(snippets_dir: Path) -> list[Path]:
@@ -27,6 +28,7 @@ def list_snippet_pages(snippets_dir: Path) -> list[Path]:
         if path.is_file()
         and not path.name.startswith((".", "~"))
         and path.suffix.lower() in SNIPPET_SUFFIXES
+        and path.stem.lower() not in INTRO_PAGE_STEMS
     ]
     if not pages:
         raise FileNotFoundError(

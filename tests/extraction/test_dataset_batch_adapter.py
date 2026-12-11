@@ -165,3 +165,55 @@ def test_dataset_batch_uses_prior_experiment_as_per_entry_ocr_hints(
 
     assert result == 0
     assert observed == [str(hint_dir)]
+
+
+def test_dataset_v1_1_discovers_intro_pdf_inside_dictionary_pages_and_excludes_it(
+    monkeypatch,
+    tmp_path: Path,
+) -> None:
+    from mudidi.ocr.vlm.page_inputs import list_snippet_pages
+    from mudidi.utils.stage1_input import stage1_transcript_for_stage2
+
+    dataset = tmp_path / "dictionaries"
+    entry = dataset / "Assyrian-English"
+    pages = entry / "Dictionary pages"
+    pages.mkdir(parents=True)
+    intro_pdf = pages / "Intro.pdf"
+    intro_pdf.write_bytes(b"%PDF-1.4\n")
+    page_pdf = pages / "page_39.pdf"
+    page_pdf.write_bytes(b"%PDF-1.4\n")
+    gold_dir = entry / "Stage 1 Gold OCR" / "page_39"
+    gold_dir.mkdir(parents=True)
+    gold_flat = gold_dir / "page_39_stage1_GOLD_flat.txt"
+    gold_flat.write_text("line 1\n", encoding="utf-8")
+
+    output = tmp_path / "stage-2-silver"
+    observed = []
+
+    def fake_run_single(run_args, _parser):
+        observed.append(run_args.intro)
+        return 0
+
+    monkeypatch.setattr(extract, "_run_single_entry", fake_run_single)
+
+    result = extract._run_samples_dir(
+        _batch_args(dataset, output),
+        argparse.ArgumentParser(),
+    )
+
+    assert result == 0
+    assert observed == [str(intro_pdf)]
+    assert list_snippet_pages(pages) == [page_pdf]
+    assert extract._materialize_page_inputs(pages, tmp_path / "cache", render_pdfs=False) == [
+        page_pdf
+    ]
+    assert (
+        stage1_transcript_for_stage2(
+            output / "Assyrian-English",
+            "page_39",
+            "flat",
+            source="gold",
+            entry_dir=entry,
+        )
+        == gold_flat
+    )

@@ -81,6 +81,20 @@ def test_build_params_uses_provider_default_temperature(model: str) -> None:
     assert "temperature" not in params
 
 
+def test_build_params_direct_gemini4_neon_sets_thinking_level() -> None:
+    params = _build_params(
+        "gemini/gemini-4-neon",
+        messages=[{"role": "user", "content": "hi"}],
+        max_tokens=1024,
+        reasoning_effort="high",
+    )
+    assert params["thinkingConfig"] == {
+        "thinkingLevel": "high",
+        "includeThoughts": True,
+    }
+    assert "reasoning_effort" not in params
+
+
 def test_build_params_gpt4o_ignores_reasoning_flag() -> None:
     params = _build_params(
         "openai/gpt-4o",

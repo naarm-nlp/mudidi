@@ -29,8 +29,16 @@ def stage1_gold_flat_path(page_dir: Path, stem: str) -> Path:
     return page_dir / f"{stem}_stage1_GOLD_flat.txt"
 
 
-def stage1_gold_dir(output_dir: Path) -> Path:
+def stage1_gold_dir(
+    output_dir: Path,
+    *,
+    entry_dir: Optional[Path] = None,
+) -> Path:
     """Root directory for experiment-agnostic stage-1 gold."""
+    if entry_dir is not None:
+        dataset_gold = entry_dir / "Stage 1 Gold OCR"
+        if dataset_gold.is_dir():
+            return dataset_gold
     return output_dir / "stage-1-gold"
 
 
@@ -128,6 +136,7 @@ def stage1_transcript_for_stage2(
     experiment_name: str = "default",
     stage1_output_subdir: str = "stage-1",
     inference_layout: bool = False,
+    entry_dir: Optional[Path] = None,
 ) -> Optional[Path]:
     """Resolve the Stage-1 transcript Stage 2 should consume.
 
@@ -135,15 +144,24 @@ def stage1_transcript_for_stage2(
         output_dir: Entry ``outputs/`` directory (benchmark) or ``--output-dir`` (inference).
         stem: Page stem (e.g. ``page_14``).
         preference: Column vs flat transcript preference.
-        source: ``gold`` reads ``stage-1-gold/``; ``predictions`` reads experiment slot
-            or ``stage-1/<stem>/`` when ``inference_layout`` is True.
+        source: ``gold`` reads ``Stage 1 Gold OCR/`` (dataset) or ``stage-1-gold/``;
+            ``predictions`` reads experiment slot or ``stage-1/<stem>/`` when
+            ``inference_layout`` is True.
         experiment_name: Stage-1 experiment slot when ``source=predictions`` (benchmark).
         stage1_output_subdir: Parent folder under ``outputs/`` for Stage-1 predictions.
         inference_layout: When True, predictions live at ``{output_dir}/stage-1/{stem}/``.
+        entry_dir: Optional dataset dictionary directory (contains ``Stage 1 Gold OCR/``).
     """
     if source == "gold":
+        primary = stage1_gold_transcript_path(
+            stage1_gold_dir(output_dir, entry_dir=entry_dir) / stem,
+            stem,
+            preference,
+        )
+        if primary is not None or entry_dir is None:
+            return primary
         return stage1_gold_transcript_path(
-            stage1_gold_dir(output_dir) / stem,
+            (output_dir / "stage-1-gold") / stem,
             stem,
             preference,
         )

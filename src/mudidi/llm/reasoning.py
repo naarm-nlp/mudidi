@@ -60,6 +60,7 @@ _CLAUDE_LEGACY_ID = re.compile(
 _REVISION = re.compile(
     r"(?:^|[-_/])(?P<major>\d+)[.-](?P<minor>\d+)(?:[.-](?P<patch>\d+))?"
 )
+_GEMINI_MAJOR = re.compile(r"(?:^|[-_/])gemini-(?P<major>\d+)(?:\b|[-_.])")
 
 
 def _validated_effort(value: object) -> ReasoningEffort | None:
@@ -207,18 +208,33 @@ def _reviewed_google_profile(model_id: str) -> ReasoningProfile | None:
             mode="google-level",
             source="reviewed",
         )
-    revision = _revision(slug)
-    if "gemini" not in slug or revision is None:
+    if "gemini" not in slug:
         return None
-    mode: ReasoningMode = "google-level" if revision[0] >= 3 else "budget"
-    if "flash" in slug or "lite" in slug or revision[0] < 3:
+    revision = _revision(slug)
+    major_match = _GEMINI_MAJOR.search(slug)
+    major = (
+        revision[0]
+        if revision is not None
+        else (int(major_match.group("major")) if major_match is not None else None)
+    )
+    if major is None:
+        return None
+    mode: ReasoningMode = "google-level" if major >= 3 else "budget"
+    if major >= 4 and "neon" in slug:
+        return ReasoningProfile(
+            efforts=("low", "medium", "high", "xhigh"),
+            default="high",
+            mode="google-level",
+            source="reviewed",
+        )
+    if "flash" in slug or "lite" in slug or major < 3:
         return ReasoningProfile(
             efforts=("minimal", "low", "medium", "high"),
             default="low",
             mode=mode,
             source="reviewed",
         )
-    if "pro" in slug and revision[0] >= 3:
+    if "pro" in slug and major >= 3:
         return ReasoningProfile(
             efforts=("low", "high"),
             default="high",

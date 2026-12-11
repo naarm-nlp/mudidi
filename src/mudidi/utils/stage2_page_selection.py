@@ -5,7 +5,7 @@ from __future__ import annotations
 import logging
 import re
 from pathlib import Path
-from typing import List, Tuple, Union
+from typing import List, Optional, Tuple, Union
 
 from mudidi.utils.stage1_input import (
     Stage1InputPreference,
@@ -62,6 +62,7 @@ def select_one_stage2_page(
     *,
     stage1_source: Stage1Source = "gold",
     experiment_name: str = "default",
+    entry_dir: Optional[Path] = None,
 ) -> List[Path]:
     """Pick one snippet page for a Stage-2 run.
 
@@ -105,6 +106,7 @@ def select_one_stage2_page(
             stage1_input,
             source=stage1_source,
             experiment_name=experiment_name,
+            entry_dir=entry_dir,
         ):
             label = (
                 "stage-1 gold"

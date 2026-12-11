@@ -5,7 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
-from mudidi.ocr.vlm.page_inputs import list_snippet_pages
+from mudidi.ocr.vlm.page_inputs import INTRO_PAGE_STEMS, SNIPPET_SUFFIXES, list_snippet_pages
 from mudidi.ocr.vlm.prompts import (
     find_ocr_hint_file,
     load_alphabet_text,
@@ -107,6 +107,16 @@ def configure_benchmark_entry_args(
             if candidate.exists():
                 args.intro = str(candidate)
                 break
+        if args.intro is None and pages_dir.is_dir():
+            for candidate in sorted(pages_dir.iterdir()):
+                if (
+                    candidate.is_file()
+                    and not candidate.name.startswith((".", "~"))
+                    and candidate.suffix.lower() in SNIPPET_SUFFIXES
+                    and candidate.stem.lower() in INTRO_PAGE_STEMS
+                ):
+                    args.intro = str(candidate)
+                    break
     return pages_dir, output_dir
 
 

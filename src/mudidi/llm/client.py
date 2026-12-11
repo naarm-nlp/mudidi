@@ -424,9 +424,20 @@ def _resolve_one_subscription_runtime(
     return SubscriptionRuntime(provider=provider, backend=backend)
 
 
+_GEMINI_MAJOR_RE = re.compile(r"(?:^|[-_/])gemini-(?P<major>\d+)(?:\b|[-_.])")
+
+
+def _is_gemini4_or_newer(model: str) -> bool:
+    """Return True for Gemini 4+ model strings."""
+    match = _GEMINI_MAJOR_RE.search(model.lower())
+    return match is not None and int(match.group("major")) >= 4
+
+
 def _is_gemini3(model: str) -> bool:
     """Return True for Gemini 3+ model strings."""
     m = model.lower()
+    if _is_gemini4_or_newer(m):
+        return True
     return "gemini" in m and any(
         tag in m for tag in ("gemini-3", "gemini-3-flash", "gemini-3-pro", "gemini-3.1")
     )
@@ -892,6 +903,19 @@ def _build_params(
                 effort,
                 exclude_in_response=True,
             )
+        elif (
+            effort is not None
+            and _is_gemini(model)
+            and _is_gemini4_or_newer(model)
+        ):
+            # LiteLLM's Gemini mapper only switches reasoning_effort -> thinkingLevel
+            # for "gemini-3" substrings and falls back to thinkingBudget=4096 for
+            # Gemini 4+. Pass thinkingConfig directly so thinkingLevel is preserved.
+            params["thinkingConfig"] = {
+                "thinkingLevel": effort,
+                "includeThoughts": True,
+            }
+            print(f"  [{_reasoning_provider(model)}] thinkingLevel={effort}")
         elif effort is not None:
             params["reasoning_effort"] = effort
             print(f"  [{_reasoning_provider(model)}] reasoning_effort={effort}")
