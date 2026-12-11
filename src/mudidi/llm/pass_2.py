@@ -242,7 +242,10 @@ def build_direct_mdf_prompt(
         {"type": "image_url", "image_url": {"url": image_data_url(image_path, mime)}},
     ]
     system_message = {"role": "system", "content": direct_mdf_system_prompt(mode=mode)}
-    if prompt_cache == "off":
+    use_explicit_cache = (
+        prompt_cache != "off" and llm.supports_explicit_cache_control(model)
+    )
+    if not use_explicit_cache:
         # Same order as the cached layout, in a single user turn.
         user_content = [
             {"type": "text", "text": static_text},

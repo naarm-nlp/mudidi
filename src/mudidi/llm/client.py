@@ -485,6 +485,18 @@ def supports_prompt_cache_key(model: str) -> bool:
     return _supports_prompt_cache_key(model)
 
 
+def supports_explicit_cache_control(model: str) -> bool:
+    """Return True when ``cache_control`` blocks are supported for ``model``.
+
+    Direct Gemini 4+ models (such as ``gemini/gemini-4-neon``) reject explicit
+    context caching (``cache_control`` triggers LiteLLM's explicit cache API)
+    and rely on automatic implicit caching instead.
+    """
+    if _is_gemini(model) and not _is_openrouter(model) and _is_gemini4_or_newer(model):
+        return False
+    return True
+
+
 def _apply_openrouter_reasoning(
     params: Dict[str, Any],
     reasoning_effort: ReasoningEffort,
