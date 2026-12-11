@@ -335,17 +335,18 @@ def write_dictionary_languages_yaml(
     return path
 
 
-def load_dictionary_languages_file(path: Path) -> DictionaryLanguagesConfig:
+def load_dictionary_languages_file(path: Path | str) -> DictionaryLanguagesConfig:
     """Load ``dictionary_languages.yaml`` from an explicit file path."""
-    if not path.is_file():
-        raise FileNotFoundError(f"dictionary_languages file not found: {path}")
-    data = yaml.safe_load(path.read_text(encoding="utf-8"))
+    resolved = Path(path)
+    if not resolved.is_file():
+        raise FileNotFoundError(f"dictionary_languages file not found: {resolved}")
+    data = yaml.safe_load(resolved.read_text(encoding="utf-8"))
     return DictionaryLanguagesConfig.model_validate(data)
 
 
 def load_pass1_dictionary_languages(
     *,
-    dictionary_languages_path: Path | None,
+    dictionary_languages_path: Path | str | None,
     entry_dir: Path | None,
     metadata_csv_path: Path | None,
     benchmark: bool,

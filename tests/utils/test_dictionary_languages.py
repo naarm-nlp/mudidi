@@ -149,3 +149,19 @@ targets:
 def test_load_dictionary_languages_file_missing_raises(tmp_path: Path) -> None:
     with pytest.raises(FileNotFoundError):
         load_dictionary_languages_file(tmp_path / "missing.yaml")
+
+
+def test_load_dictionary_languages_file_accepts_str_path(tmp_path: Path) -> None:
+    path = tmp_path / "dictionary_languages.yaml"
+    path.write_text(
+        """\
+layout: bilingual
+source:
+  language: Assyrian
+targets:
+  - language: English
+""",
+        encoding="utf-8",
+    )
+    config = load_dictionary_languages_file(str(path))
+    assert config.source.language == "Assyrian"
