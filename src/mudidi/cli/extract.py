@@ -116,6 +116,7 @@ def _gold_mdf_path_for_entry(
         if dataset_candidate.is_file():
             return dataset_candidate
     for candidate in (
+        output_dir / "stage-2-gold" / stem / f"{stem}.mdf.txt",
         output_dir / "stage-2-gold" / stem / f"{stem}_mdf",
         output_dir / "stage-2-gold" / stem / stem,
     ):
@@ -1527,7 +1528,15 @@ Examples:
         action="store_true",
         dest="parse_rules_gold",
         help="Skip Pass 1 discovery; load "
-        "outputs/stage-2-gold/mdf_parsing_guide.json for the current dictionary entry.",
+        "Stage 2 Gold Cheat Sheet/mdf_parsing_guide.json (or "
+        "outputs/stage-2-gold/mdf_parsing_guide.json) for the current dictionary entry.",
+    )
+    parser.add_argument(
+        "--skip-gold-stage2",
+        action="store_true",
+        dest="skip_gold_stage2",
+        help="Skip pages that already have a Stage-2 gold MDF file under "
+        "Stage 2 MDF file/<page>/<page>.mdf.txt (or outputs/stage-2-gold/).",
     )
     parser.add_argument(
         "--field-cheatsheet-gold",
@@ -2129,6 +2138,25 @@ def _run_single_entry(args, parser) -> int:
             print("One-page mode: no snippet page selected")
             return 1
         print(f"One-page mode: processing {images[0].name} only")
+
+    if getattr(args, "skip_gold_stage2", False):
+        kept_images = []
+        skipped_gold = []
+        for img in images:
+            if _gold_mdf_path_for_entry(
+                output_dir, img.stem, None, entry_dir=entry_path
+            ):
+                skipped_gold.append(img.name)
+            else:
+                kept_images.append(img)
+        if skipped_gold:
+            print(
+                f"Skipping existing Stage-2 gold page(s): {', '.join(skipped_gold)}"
+            )
+        images = kept_images
+        if not images:
+            print("All pages already have Stage-2 gold MDF; nothing to process.")
+            return 0
 
     if args.limit:
         images = images[: args.limit]

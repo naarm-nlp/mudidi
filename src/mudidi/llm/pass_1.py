@@ -382,7 +382,12 @@ def load_parse_rules_file(path: Path) -> DictionaryMarkerCheatsheet:
 
 
 def gold_parse_rules_path(entry_dir: Path) -> Path:
-    """Resolve human-authored parse rules under ``outputs/stage-2-gold/``."""
+    """Resolve human-authored parse rules from HF dataset or legacy layout."""
+    dataset_gold_dir = entry_dir / "Stage 2 Gold Cheat Sheet"
+    if dataset_gold_dir.is_dir():
+        dataset_candidate = find_parse_rules_path(dataset_gold_dir)
+        if dataset_candidate.is_file():
+            return dataset_candidate
     gold_dir = entry_dir / "outputs" / "stage-2-gold"
     return find_parse_rules_path(gold_dir)
 
@@ -392,7 +397,8 @@ def load_gold_parse_rules(entry_dir: Path) -> DictionaryMarkerCheatsheet:
     path = gold_parse_rules_path(entry_dir)
     if not path.is_file():
         raise FileNotFoundError(
-            f"Gold parse rules not found under {entry_dir / 'outputs' / 'stage-2-gold'} "
+            f"Gold parse rules not found under {entry_dir / 'Stage 2 Gold Cheat Sheet'} "
+            f"or {entry_dir / 'outputs' / 'stage-2-gold'} "
             f"(expected {MDF_PARSING_GUIDE_FILENAME})"
         )
     logger.info("Loading gold parse rules: %s", path)

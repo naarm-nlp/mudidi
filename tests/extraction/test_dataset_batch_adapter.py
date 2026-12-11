@@ -217,3 +217,34 @@ def test_dataset_v1_1_discovers_intro_pdf_inside_dictionary_pages_and_excludes_i
         )
         == gold_flat
     )
+
+
+def test_gold_parse_rules_path_and_skip_gold_stage2_support_hf_v1_1_layout(
+    tmp_path: Path,
+) -> None:
+    from mudidi.llm.pass_1 import gold_parse_rules_path
+
+    entry = tmp_path / "Chukchi-Russian"
+    cheat_dir = entry / "Stage 2 Gold Cheat Sheet"
+    cheat_dir.mkdir(parents=True)
+    guide = cheat_dir / "mdf_parsing_guide.json"
+    guide.write_text("{}", encoding="utf-8")
+
+    gold_mdf_dir = entry / "Stage 2 MDF file" / "page_3"
+    gold_mdf_dir.mkdir(parents=True)
+    gold_mdf = gold_mdf_dir / "page_3.mdf.txt"
+    gold_mdf.write_text("\\lx test\n", encoding="utf-8")
+
+    assert gold_parse_rules_path(entry) == guide
+    assert (
+        extract._gold_mdf_path_for_entry(
+            tmp_path / "out", "page_3", None, entry_dir=entry
+        )
+        == gold_mdf
+    )
+    assert (
+        extract._gold_mdf_path_for_entry(
+            tmp_path / "out", "page_26", None, entry_dir=entry
+        )
+        is None
+    )

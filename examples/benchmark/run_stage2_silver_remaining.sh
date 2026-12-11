@@ -1,22 +1,27 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Generate Stage 2 silver-standard outputs (Pass 1 mdf_parsing_guide.json +
-# Pass 2 per-page MDF for all 3 pages) for the 20 MUDIDI dictionaries that do
-# not yet have Stage 2 annotations, using Gemini 4 Neon (high thinking).
+# Generate Stage 2 silver-standard outputs for all 80 unannotated pages across
+# the 30 MUDIDI dictionaries using Gemini 4 Neon (high thinking):
 #
-# Inputs (HF Davidsamuel101/MUDIDI v1.1.0):
-#   ${DATASET_DIR}/<Dictionary>/Dictionary pages/page_<N>.{pdf,png}
-#   ${DATASET_DIR}/<Dictionary>/Dictionary pages/Intro.pdf  (when available)
-#   ${DATASET_DIR}/<Dictionary>/Stage 1 Gold OCR/page_<N>/page_<N>_stage1_GOLD_flat.txt
-#   ${DATASET_DIR}/<Dictionary>/dictionary_languages.yaml
+#   Phase 1 (unannotated, 20 dictionaries / 60 pages):
+#     - Pass 1 discovers mdf_parsing_guide.json using all 3 pages + Intro.pdf +
+#       SIL Toolbox MDF manual (--mdf-manual) + dictionary_languages.yaml.
+#     - Pass 2 generates MDF for all 3 pages.
 #
-# Outputs:
+#   Phase 2 (partial, 10 dictionaries / 20 remaining pages):
+#     - Reuses each dictionary's human-validated Stage 2 Gold Cheat Sheet
+#       (--parse-rules-gold).
+#     - Skips the 1 already-gold Stage 2 page (--skip-gold-stage2).
+#     - Generates MDF for the remaining 2 pages.
+#
+# Outputs land under:
 #   ${OUTPUT_ROOT}/<Dictionary>/stage-2/${STAGE2_EXPERIMENT}/mdf_parsing_guide.json
 #   ${OUTPUT_ROOT}/<Dictionary>/stage-2/${STAGE2_EXPERIMENT}/page_<N>/page_<N>.mdf.txt
 #
 # Re-runs without --overwrite resume from already-completed guides and pages.
-# Pass extra CLI args (e.g. --overwrite or --languages Assyrian-English) after the script.
+# Set PHASE=unannotated or PHASE=partial to run one phase only.
+# Pass extra CLI args (e.g. --overwrite or --batch-size 3) after the script.
 
 PROJECT_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 cd "${PROJECT_ROOT}"
@@ -34,8 +39,9 @@ OUTPUT_ROOT="${OUTPUT_ROOT:-outputs/stage-2-silver}"
 MODEL="${MODEL:-gemini/gemini-4-neon}"
 STAGE2_REASONING="${STAGE2_REASONING:-high}"
 STAGE2_EXPERIMENT="${STAGE2_EXPERIMENT:-gemini4neon_high_mdf_intro_toolbox}"
+PHASE="${PHASE:-all}"
 
-LANGUAGES=(
+UNANNOTATED_LANGUAGES=(
     Assyrian-English
     Bengalese-English
     Canala-English
@@ -58,6 +64,19 @@ LANGUAGES=(
     Yiddish-English
 )
 
+PARTIAL_GOLD_LANGUAGES=(
+    Chukchi-Russian
+    Circassian-English-Turkish
+    Efik-English
+    Evenki-Russian
+    Greek-English
+    "Iñupiatun Eskimo-English"
+    Kashmiri-English
+    Na-English-Chinese-French
+    Nahuatl-French
+    Tiri-English
+)
+
 if [[ -z "${GEMINI_API_KEY:-}" ]]; then
     echo "ERROR: GEMINI_API_KEY is not set. Add it to ${PROJECT_ROOT}/.env or export it." >&2
     exit 1
@@ -69,18 +88,59 @@ if [[ ! -d "${DATASET_DIR}" ]]; then
     exit 1
 fi
 
-uv run python -m mudidi.cli.extract \
-    --benchmark \
-    --strategy two_stage \
-    --stage 2 \
-    --stage-2-pass-1-model "${MODEL}" \
-    --stage-2-pass-2-model "${MODEL}" \
-    --stage2-reasoning "${STAGE2_REASONING}" \
-    --samples-dir "${DATASET_DIR}" \
-    --output "${OUTPUT_ROOT}" \
-    --languages "${LANGUAGES[@]}" \
-    --stage1-source gold \
-    --stage1-input flat \
-    --mdf-manual \
-    --stage2-experiment-name "${STAGE2_EXPERIMENT}" \
-    "$@"
+run_phase_unannotated() {
+    echo "=== Phase 1: 20 unannotated dictionaries (60 pages; discover guide + MDF) ==="
+    uv run python -m mudidi.cli.extract \
+        --benchmark \
+        --strategy two_stage \
+        --stage 2 \
+        --stage-2-pass-1-model "${MODEL}" \
+        --stage-2-pass-2-model "${MODEL}" \
+        --stage2-reasoning "${STAGE2_REASONING}" \
+        --samples-dir "${DATASET_DIR}" \
+        --output "${OUTPUT_ROOT}" \
+        --languages "${UNANNOTATED_LANGUAGES[@]}" \
+        --stage1-source gold \
+        --stage1-input flat \
+        --mdf-manual \
+        --stage2-experiment-name "${STAGE2_EXPERIMENT}" \
+        "$@"
+}
+
+run_phase_partial() {
+    echo "=== Phase 2: 10 partially-annotated dictionaries (20 remaining pages; gold guide + skip gold MDF) ==="
+    uv run python -m mudidi.cli.extract \
+        --benchmark \
+        --strategy two_stage \
+        --stage 2 \
+        --stage-2-pass-1-model "${MODEL}" \
+        --stage-2-pass-2-model "${MODEL}" \
+        --stage2-reasoning "${STAGE2_REASONING}" \
+        --samples-dir "${DATASET_DIR}" \
+        --output "${OUTPUT_ROOT}" \
+        --languages "${PARTIAL_GOLD_LANGUAGES[@]}" \
+        --stage1-source gold \
+        --stage1-input flat \
+        --mdf-manual \
+        --parse-rules-gold \
+        --skip-gold-stage2 \
+        --stage2-experiment-name "${STAGE2_EXPERIMENT}" \
+        "$@"
+}
+
+case "${PHASE}" in
+    all)
+        run_phase_unannotated "$@"
+        run_phase_partial "$@"
+        ;;
+    unannotated)
+        run_phase_unannotated "$@"
+        ;;
+    partial)
+        run_phase_partial "$@"
+        ;;
+    *)
+        echo "ERROR: Unknown PHASE='${PHASE}' (expected: all, unannotated, partial)" >&2
+        exit 1
+        ;;
+esac
