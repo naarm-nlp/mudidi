@@ -790,12 +790,45 @@ def _replace_reasoning_effort(params: Dict[str, Any], effort: str) -> None:
             reasoning["effort"] = effort
 
 
+def _strip_message_cache_control(messages: Any) -> tuple[Any, bool]:
+    """Return a copy of ``messages`` without ``cache_control`` keys and whether any existed."""
+    if not isinstance(messages, list):
+        return messages, False
+    stripped_any = False
+    cleaned_messages = []
+    for msg in messages:
+        if not isinstance(msg, dict):
+            cleaned_messages.append(msg)
+            continue
+        content = msg.get("content")
+        if isinstance(content, list):
+            cleaned_parts = []
+            for part in content:
+                if isinstance(part, dict) and "cache_control" in part:
+                    stripped_any = True
+                    cleaned_parts.append(
+                        {k: v for k, v in part.items() if k != "cache_control"}
+                    )
+                else:
+                    cleaned_parts.append(part)
+            cleaned_messages.append({**msg, "content": cleaned_parts})
+        else:
+            cleaned_messages.append(msg)
+    return cleaned_messages, stripped_any
+
+
+def _is_unsupported_explicit_cache_error(exc: Exception) -> bool:
+    """Return True when Gemini rejects explicit context caching for a model."""
+    return "explicit caching is not supported" in _exception_text(exc).lower()
+
+
 def _completion_with_retries(
     params: Dict[str, Any],
     *,
     _reasoning_fallback_used: bool = False,
+    _cache_fallback_used: bool = False,
 ):
-    """Call litellm with transient retries and one explicit effort fallback."""
+    """Call litellm with transient retries and one explicit effort/cache fallback."""
 
     model = str(params["model"])
     max_retries = _max_retries_for_model(model)
@@ -807,6 +840,25 @@ def _completion_with_retries(
             return litellm.completion(**params)
         except Exception as exc:
             last_exc = exc
+            if (
+                not _cache_fallback_used
+                and _is_gemini(model)
+                and _is_unsupported_explicit_cache_error(exc)
+            ):
+                cleaned_messages, stripped = _strip_message_cache_control(
+                    params.get("messages")
+                )
+                if stripped:
+                    print(
+                        f"  [{_retry_label_for_model(model)}] explicit caching "
+                        "unsupported; retrying without cache_control"
+                    )
+                    retry_params = {**params, "messages": cleaned_messages}
+                    return _completion_with_retries(
+                        retry_params,
+                        _reasoning_fallback_used=_reasoning_fallback_used,
+                        _cache_fallback_used=True,
+                    )
             if not _reasoning_fallback_used and (
                 _is_direct_openai(model) or _is_openrouter(model)
             ):
@@ -816,6 +868,7 @@ def _completion_with_retries(
                     return _completion_with_retries(
                         params,
                         _reasoning_fallback_used=True,
+                        _cache_fallback_used=_cache_fallback_used,
                     )
             if _is_openrouter(model):
                 affordable = _extract_openrouter_affordable_max_tokens(exc)

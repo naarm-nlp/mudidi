@@ -155,3 +155,40 @@ def test_ambiguous_or_second_effort_error_is_not_retried(
         )
 
     assert calls == 2
+
+
+def test_gemini_unsupported_explicit_cache_retries_without_cache_control(
+    monkeypatch,
+) -> None:
+    seen_messages: list[object] = []
+
+    class ExplicitCacheUnsupported(Exception):
+        status_code = 400
+
+    def completion(**params):  # type: ignore[no-untyped-def]
+        seen_messages.append(params["messages"])
+        if len(seen_messages) == 1:
+            raise ExplicitCacheUnsupported(
+                "Explicit caching is not supported for models/gemini-4-hydrogen."
+            )
+        return {"ok": True}
+
+    monkeypatch.setattr(client, "litellm", SimpleNamespace(completion=completion))
+
+    result = _completion_with_retries(
+        {
+            "model": "gemini/gemini-4-hydrogen",
+            "messages": [
+                {
+                    "role": "user",
+                    "content": [
+                        {"type": "text", "text": "guide", "cache_control": {"type": "ephemeral"}},
+                    ],
+                }
+            ],
+        }
+    )
+
+    assert result == {"ok": True}
+    assert len(seen_messages) == 2
+    assert "cache_control" not in seen_messages[1][0]["content"][0]

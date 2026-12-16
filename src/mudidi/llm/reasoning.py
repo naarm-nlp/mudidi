@@ -220,7 +220,7 @@ def _reviewed_google_profile(model_id: str) -> ReasoningProfile | None:
     if major is None:
         return None
     mode: ReasoningMode = "google-level" if major >= 3 else "budget"
-    if major >= 4 and "neon" in slug:
+    if major >= 4 and any(tag in slug for tag in ("neon", "hydrogen", "carbon")):
         return ReasoningProfile(
             efforts=("low", "medium", "high", "xhigh"),
             default="high",

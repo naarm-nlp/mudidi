@@ -49,15 +49,16 @@ def test_google_flash_profile_exposes_only_valid_levels() -> None:
 
 
 def test_google_gemini4_neon_profile_supports_low_through_xhigh() -> None:
-    profile = resolve_reasoning_profile("gemini", "gemini/gemini-4-neon")
+    for model_id in ("gemini/gemini-4-neon", "gemini/gemini-4-hydrogen"):
+        profile = resolve_reasoning_profile("gemini", model_id)
 
-    assert profile.efforts == ("low", "medium", "high", "xhigh")
-    assert profile.default == "high"
-    assert profile.mode == "google-level"
-    assert profile.source == "reviewed"
-    assert choose_supported_effort(profile, "high") == "high"
-    assert choose_supported_effort(profile, "max") == "xhigh"
-    assert choose_supported_effort(profile, "minimal") == "low"
+        assert profile.efforts == ("low", "medium", "high", "xhigh")
+        assert profile.default == "high"
+        assert profile.mode == "google-level"
+        assert profile.source == "reviewed"
+        assert choose_supported_effort(profile, "high") == "high"
+        assert choose_supported_effort(profile, "max") == "xhigh"
+        assert choose_supported_effort(profile, "minimal") == "low"
 
 
 def test_claude_dated_major_release_is_not_misread_as_a_minor_version() -> None:

@@ -53,17 +53,18 @@ def test_pass2_skips_explicit_cache_control_for_gemini4_neon(tmp_path: Path) -> 
     page = tmp_path / "page_1.png"
     page.write_bytes(b"fake-image")
 
-    messages = build_direct_mdf_prompt(
-        transcription="this is page-specific OCR text",
-        image_path=str(page),
-        field_map=_field_map(),
-        model="gemini/gemini-4-neon",
-        prompt_cache="auto",
-        mode="benchmark",
-    ).messages
+    for model_id in ("gemini/gemini-4-neon", "gemini/gemini-4-hydrogen"):
+        messages = build_direct_mdf_prompt(
+            transcription="this is page-specific OCR text",
+            image_path=str(page),
+            field_map=_field_map(),
+            model=model_id,
+            prompt_cache="auto",
+            mode="benchmark",
+        ).messages
 
-    assert len(messages) == 2
-    assert all("cache_control" not in part for part in messages[1]["content"])
+        assert len(messages) == 2
+        assert all("cache_control" not in part for part in messages[1]["content"])
 
 
 def _raster_instruction_context() -> PreparedInstructionContext:
